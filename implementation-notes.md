@@ -2,8 +2,8 @@
 
 ## 活跃 Open Questions
 
-- [ ] **#53 验收发现①:mfa 解绑(disable)端点缺失**(批 14 路径 2 实测):后端仅 setup/confirm/verify 三函数,用户绑错/换机即锁死(恢复码耗尽=永久失联);复原只能 dev DB 直清。候选:P2 安全票(disable 需 TOTP/恢复码再验证+全 session 撤销语义)。
-- [ ] **#53 验收发现②:mfa 启用开关无应用内入口**(批 14 路径 2 实测):login 二段分流要求 `twoFactorEnabled=true`(authService.ts:38),但该布尔无任何 API/UI 可置位;未启用用户无 mfa token(aud:'mfa' 与 access 双向互斥),首次绑定只能 DB 直改。票面「开关」两字在产品面上均不存在。候选:与发现①合并一张 P2 票(开关+解绑=完整生命周期)。
+- [x] **#53 验收发现①:mfa 解绑(disable)端点缺失**(批 14 路径 2 实测)——✅ 立项 #57(2026-12-01 批 15,与发现②合并一张 P2 票,disable 需 TOTP/恢复码再验证+全 session 撤销语义)。
+- [x] **#53 验收发现②:mfa 启用开关无应用内入口**(批 14 路径 2 实测)——✅ 立项 #57(2026-12-01 批 15,与发现①合并一张 P2 票)。
 - [x] **D7** Docker runtime libstdc++ —— ✅ 查证反转：node:20-alpine 自带 libstdc++，spec §1.4 不补；builder build tools 保留作 prebuild fallback；plan 验证项 docker build 后 `require('better-sqlite3')` 坐实
 - [x] **D8** B-6 mock helper —— ✅ 抽 `createPrismaMock()`，新增 3 + 现有 2 service test 全迁移（5→1）
 - [x] **D9** 集成测试 —— ✅ 把 spec §2 BLOCKER-1 验收做成集成测试（setupTestDb + 临时 SQLite + migrate deploy + 验 5 表/unique/cascade/自引用约束）
@@ -45,6 +45,30 @@
 - [x] **底表仍限 100**（批 10）：ConnectionModal 项目下拉/Via 依赖查找/全局 chips 走 page=1 底表，>100 时缺项是现状限制——是否扩大，交裁决。
 - [x] **单项目幂等 vs 批量幂等口径不对称**（批 10）：单项目重复 archive=幂等成功+再落一行审计；批量重复=skipped+零审计——rev-47-std nit,后续票若统一以批量口径为准需同步单项目语义。 —— ✅ 维持现状(纯口径差异,动幂等语义时统一)(批 13a 裁决)
 - [x] **越界页码显示边角**（批 10）：末页末条删除瞬间 footer 可显示「第 2/1 页」（消费方钳制已修,Pagination 组件自身不自正）——rev-49-std nit,记录备查。 —— ✅ 批 13a 落地(commit e8bc951/7c01588)
+
+---
+
+## [2026-12-01] P2 批 15:合流批——PR #56 合入 main + P1 收官 ✅
+
+**Sizing 判定:单人串行**(纯票务/git 操作,无代码改动,不组队)。
+
+**用户拍板(开工三问)**:①合流后关父票 #27 ✅;②mfa 生命周期缺口立项合并一张 P2 票 → **#57 已开**(needs-triage);③merge 方式 **merge commit**(否决 squash/rebase:几百 commit 原始 sha 是 notes/票评引用链,压掉即悬空)。
+
+### 进度
+- [x] PR #56 转 ready → merge commit `caf630f`(2026-12-01T03:05:23Z,mergeable=MERGEABLE 预检过)
+- [x] main CI 首跑绿:run `46565944366`(backend + frontend 双 success,headSha=merge commit)
+- [x] #27 关票:收官评论(issuecomment-7299369948)→ closed;26/26 子票 + 父票全关,**Phase2-P1 正式收官**
+- [x] #57 mfa P2 票立项(needs-triage);notes 顶部 OQ 发现①②勾销
+
+### Design decisions
+- [2026-12-01] 决策:**合流前实锤三连**(PR state=MERGED/mergeCommit 查证、run conclusion 查证、CI watch exit≠结论以 conclusion API 为准)——ready 行输出吞 merge 确认,状态查证补位。
+- [2026-12-01] 决策:**#27 关票评论含 P2 去向清单**(26 子票+总验收+质量门+合流 sha+P2 源盘点)——父票关票留审计闭环,P2 规划入口可从票面追溯。
+
+### P2 源盘点(合流后产出,待规划)
+已开票:#57 mfa 生命周期 / #55 a11y 基线。无票待开:Zap 死链路砍除(批 13a 裁决「立项 backlog」但从未开票)/ 2FA 爆破可见性审计(同前,契约变更=新增审计 action 枚举)/ WAL runbook 修订进 spec / 生产 404 React Router 默认文案 / 未登录首访 refresh 401 console 噪音 / clone 409 审计落行分裂根因(Express 5.2.1 错误流)。
+
+### Open questions
+- (P2 范围与批次切分待用户拍板——见顶部清单)
 
 ---
 
