@@ -59,13 +59,14 @@
 - [x] main CI 首跑绿:run `46565944366`(backend + frontend 双 success,headSha=merge commit)
 - [x] #27 关票:收官评论(issuecomment-7299369948)→ closed;26/26 子票 + 父票全关,**Phase2-P1 正式收官**
 - [x] #57 mfa P2 票立项(needs-triage);notes 顶部 OQ 发现①②勾销
+- [x] 6 张无票源补开 #58–#63(needs-triage)——P2 backlog 落票务系统,规划下会话
 
 ### Design decisions
 - [2026-12-01] 决策:**合流前实锤三连**(PR state=MERGED/mergeCommit 查证、run conclusion 查证、CI watch exit≠结论以 conclusion API 为准)——ready 行输出吞 merge 确认,状态查证补位。
 - [2026-12-01] 决策:**#27 关票评论含 P2 去向清单**(26 子票+总验收+质量门+合流 sha+P2 源盘点)——父票关票留审计闭环,P2 规划入口可从票面追溯。
 
 ### P2 源盘点(合流后产出,待规划)
-已开票:#57 mfa 生命周期 / #55 a11y 基线。无票待开:Zap 死链路砍除(批 13a 裁决「立项 backlog」但从未开票)/ 2FA 爆破可见性审计(同前,契约变更=新增审计 action 枚举)/ WAL runbook 修订进 spec / 生产 404 React Router 默认文案 / 未登录首访 refresh 401 console 噪音 / clone 409 审计落行分裂根因(Express 5.2.1 错误流)。
+已开票全 8 张(needs-triage):#55 a11y 基线 / #57 mfa 生命周期 / **#58 Zap 死链路砍除 / #59 2FA 爆破可见性审计(契约变更)/ #60 WAL runbook spec 修订 / #61 生产 404 页自定义 / #62 refresh 401 console 噪音 / #63 clone 409 审计根因定位(Express 5.2.1 错误流)**——#58–#63 系用户拍板「开齐票,P2 规划下会话」补开;其中 Zap/2FA 审计两源批 13a 裁决时标注「立项 backlog」但从未实际开票,本次落票务系统。
 
 ### Open questions
 - (P2 范围与批次切分待用户拍板——见顶部清单)
