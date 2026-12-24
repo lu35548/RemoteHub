@@ -28,8 +28,8 @@
 - [x] **#45 分派裁量确认**：VNC→400 CONN_006（未来支持只需 registry 加 launchAction）/ HTTP→URL（spec 未列自然延伸）/ TEAMVIEWER/ANYDESK→设备码命令串（对齐前端先例）。 —— ✅ 维持现状(行为已随 #45 真机验收追认)(批 13a 裁决)
 - [x] **#43 克隆不重跑全量字段校验**（批 8）：只校验新名，存量字段免新规则拦截——与 #45「存量零破坏」口径一致；若产品要求克隆强制全量校验再改。 —— ✅ 维持现状(与 #45 存量零破坏口径一致)(批 13a 裁决)
 - [x] **Zap「配置直连」引导链路去留**（批 8）：launch 端点时代该链路承诺（唤起 mstsc）与实际行为（下载 .rdp）矛盾，本批只修文案；整链砍除属功能裁决（砍则 triggerRdpProtocol/isRdpReady/showRdpSetup/downloadRdpFile 引用链一并）。 —— ✅ 立项 P2 backlog(死链路砍除票)(批 13a 裁决)
-- [x] **编辑态 username:'none' 协议遗留值不可清**（批 8）：存量 HTTPS/TODESK 行历史 username 回填后输入框隐藏、静默重提交不可清（数据无损）——是否需要编辑态查表清值交裁决。
-- [x] **#47 归档项目连接域写禁制未加**（批 10）：归档仅改 status，归档项目的连接写入端点无拦截（API 直写仍成功）——spec「只读展示」按前端视图概念处理，#48 归档前端落地时若需端点级强制再补，交裁决。
+- [x] **编辑态 username:'none' 协议遗留值不可清**（批 8）：存量 HTTPS/TODESK 行历史 username 回填后输入框隐藏、静默重提交不可清（数据无损）——是否需要编辑态查表清值交裁决。 —— ✅ 维持现状关闭(2026-12-24 P2 grill 裁决:数据无损,批 8 已裁验收发现级,同类先例一致)
+- [x] **#47 归档项目连接域写禁制未加**（批 10）：归档仅改 status，归档项目的连接写入端点无拦截（API 直写仍成功）——spec「只读展示」按前端视图概念处理，#48 归档前端落地时若需端点级强制再补，交裁决。 —— ✅ 已做勾销(批 13b A1 落地:archivedWriteGate.ts 四写端点 409 CONN_007+审计留痕真机验收过;2026-12-24 P2 立项核查订正)
 - [x] **#49 移焦真机复验**（批 10）——✅ 2026-11-12 批 11 真机销账：3 轮关→开循环焦点全部落抽屉「关闭导航菜单」按钮（4-reviewer 并行高负载下桌面基线稳定，批 10 transitionend 修复实证）。
 - [x] **响应码快照测试候选**（批 12）：对账测试只锁 operations 数，注解响应块内部错位（splice 插点错 7 处实录）靠逐端点 responses 键审计才见底——是否固化「响应码快照」测试交裁决（面太宽本票未加）。 —— ✅ 批 13a 落地(commit e8bc951/7c01588)
 - [x] **backend 全量 vitest 并发 flaky**（批 12）：751 用例全量首验撞 2 时序断言红（clone 审计行 0 条/WS shutdown readyState CLOSING），单跑绿+全量二验绿实锤 flaky 非回归；候选修法=锁 threads 池（前端 #26 方案 A 先例）或 vitest.retry，交裁决。 —— ✅ 批 13a 落地(commit e8bc951/7c01588)
@@ -40,11 +40,35 @@
 - [x] **#50 import 403 不留痕**（批 11）：与 export 统一程序化审计通道的知情代价，backupRoutes POST 有留痕同域不一致——是否双轨补 403 留痕交裁决。 —— ✅ 批 13a 落地(commit e8bc951/7c01588)
 - [x] **a11y 基线票候选**（批 11 rev-48-std 提出）：菜单按钮 aria-haspopup/aria-expanded、Modal role="dialog"+焦点管理、Sidebar 菜单项 div 非 button、登录页 form field 缺 id/name（console issue 实测）——均既有基线非批 11 回归，独立票处理。 —— ✅ 批 13a 落地(commit e8bc951/7c01588)
 - [x] **ROLE_BADGE_STYLES 双组件重复**（批 11）：ProjectMembersModal 与 ProjectTransferModal 同款内联（有意避免导出耦合）——合流收敛挂账。 —— ✅ 批 13a 落地(commit e8bc951/7c01588)
-- [x] **M3 focus trap 未做**（批 10）：抽屉开态 Tab 可进背景内容（仅做了 invisible/移焦/Esc/aria-controls）——rev-49-std，交裁决。
-- [x] **Sidebar 搜索限当前页**（批 10）：>100 项目翻页后搜索只搜当前 100 条（静默缩窄，接入分页前搜索覆盖全量）——是否搜索态禁翻页/走后端 q/加提示，交裁决。
-- [x] **底表仍限 100**（批 10）：ConnectionModal 项目下拉/Via 依赖查找/全局 chips 走 page=1 底表，>100 时缺项是现状限制——是否扩大，交裁决。
+- [x] **M3 focus trap 未做**（批 10）：抽屉开态 Tab 可进背景内容（仅做了 invisible/移焦/Esc/aria-controls）——rev-49-std，交裁决。 —— ✅ 并入 #55(2026-12-24 P2 grill 裁决:与 a11y 基线同域,批 17 实施;移动态已修批 11 46dec2b)
+- [x] **Sidebar 搜索限当前页**（批 10）：>100 项目翻页后搜索只搜当前 100 条（静默缩窄，接入分页前搜索覆盖全量）——是否搜索态禁翻页/走后端 q/加提示，交裁决。 —— ✅ 维持现状关闭(2026-12-24 P2 grill 裁决:搜索后端化已在主列表落地批 13b,侧栏场景收益低)
+- [x] **底表仍限 100**（批 10）：ConnectionModal 项目下拉/Via 依赖查找/全局 chips 走 page=1 底表，>100 时缺项是现状限制——是否扩大，交裁决。 —— ✅ 已做勾销(批 13b C4 抬 500,constants.ts:57 在案;2026-12-24 P2 立项核查订正)
 - [x] **单项目幂等 vs 批量幂等口径不对称**（批 10）：单项目重复 archive=幂等成功+再落一行审计；批量重复=skipped+零审计——rev-47-std nit,后续票若统一以批量口径为准需同步单项目语义。 —— ✅ 维持现状(纯口径差异,动幂等语义时统一)(批 13a 裁决)
 - [x] **越界页码显示边角**（批 10）：末页末条删除瞬间 footer 可显示「第 2/1 页」（消费方钳制已修,Pagination 组件自身不自正）——rev-49-std nit,记录备查。 —— ✅ 批 13a 落地(commit e8bc951/7c01588)
+
+---
+
+## [2026-12-24] P2 批 16:立项批——安全主线+清尾(票务落定,未开工)
+
+**Sizing 判定:立项阶段单人**(grill+侦察+落票,无代码);批 16 实施开工时另做 sizing。
+
+**立项(grill 两轮+builder check)**:定位=混合(批 16 安全主线 #57+#59 / 批 17 清尾 #55/#58/#60/#61/#62/#63);8 票全进;3 条遗留 OQ 裁决+2 条已做勾销;立项形态沿用惯例。Design doc:`docs/superpowers/specs/2026-12-24-p2-design.md`。
+
+### Design decisions
+- [2026-12-24] 决策:**D4 admin 代解绑=新建 MFA 专属端点替代 PATCH twoFactorEnabled 字段**(用户拍板,否决维持 PATCH)——builder check 实锤 admin 通道已存在(票 #30/#31,批 14 验收漏看→发现②失实),PATCH 通道审计走 USER_UPDATE 旁路;BREAKING 契约变更换审计口径统一。备选:维持 PATCH(改动面小但 #59 契约形同虚设)。
+- [2026-12-24] 决策:**自助启用走 access-token 新端点复用 twoFactorService + confirm 事务内置位**(用户拍板)——三端点全挂 mfaAuthMiddleware(只认挑战 token)复用非零修改;verifyMfa 建新 session 不能当再验证。备选:双 token 改造(踩登录二段 anti-goal)/挑战 token 换发(UX 绕)。
+- [2026-12-24] 决策:**spec 审查 4 补丁**(一致性/影响面/无回归三维度):①loadGuardedUser 守卫参数化(enabled 前置按通道区分,否则自助流被 service 内部守卫挡死)②disable 再验证复用底层校验绕过 session 建立③swagger 对账测试 operations 断言同步④迁移面补 UpdateUserInput 摘除+userController.test.ts 单测。
+
+### 落票与卫生
+- 父票 **#64** + 8 子票 triage(全部 ready-for-agent,票面批次归属评论在案);#57 票面订正评论(发现①②失实修正)
+- `integrate-backend-api` 归档 `2026-12-24-integrate-backend-api`(ARCHIVE-NOTE 注明 24 条未勾全为历史批次实际覆盖)
+- notes 顶部 5 条遗留 OQ 补裁决标注
+
+### Deviations
+- **跨会话 Read 失真事件**:本会话(2026-12-01 启动,跨 23 天+context 压缩)今日 Read notes 顶部 OQ 显示 5 条「未勾」,实为 f7de322 已勾状态——上下文压缩重建的读取输出偏差,git show HEAD 实锤订正。教训:**跨压缩会话的文件状态断言以 git 为准,不信会话内历史读取**。
+
+### Open questions
+- (无——design doc §8 空;批 16 开工时做 sizing)
 
 ---
 
