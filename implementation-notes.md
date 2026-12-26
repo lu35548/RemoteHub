@@ -1544,3 +1544,35 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 - **质量门终值(lead 亲跑)**:shared 59 / backend 839(+30) / frontend 372(+17),双侧 tsc EXIT=0。backend 全量首验一红系负载假红(连续两验绿实锤,与批 13b 特征同)。
 - **待办移交**:真机浏览器级验收(mfa 全链绑定→启用→登录二段→审计可见→解绑→全 session 被踢+admin 代解绑)未做——批 16 AC 项,另约验收会话;#57/#59 关票与 PR 开启随验收后。
 - **finder 迟到补报消化(2026-12-26)**:6 个 finder 在主 review 收口后陆续返回,对账已修复集后 2 条新增:F1 重复确认(finderD/A/C 三路独立命中同一 security 泄漏)+**codes 阶段关闭守卫缺失**(finderA#2,Modal 版引入的凭证丢失通道,已修=handleClose 拦截+二次确认+测试锁);adminDisableMfa 并发竞态(finderD#2)挂 OQ 与 F2 同域;useUpdateUser 死导出清理+import 残留清(零行为)。frontend 终值 373(+1 守卫用例)。
+
+---
+
+## [2026-12-26] P2 批 16 真机浏览器级验收 ✅（lead 终验,单人串行）
+
+**Sizing:单人串行**（批 14 先例:浏览器 MCP 单实例+终验无并行负载）。证据流水全文:`%TEMP%\remotehub-batch16-acceptance-evidence.md`。
+
+### 验收结论:全路径过,#57/#59 AC 全实锤
+
+- **S1 绑定全链**:个人中心→两步验证「管理」→MfaSettingsModal→enable-setup(access token+{secret,otpauthUri}+limiter5)→本地 RFC 6238 TOTP→enable-confirm→10 恢复码一次性展示;confirm 事务内置位 UI 实证(账号管理层文案实时变「已开启」)
+- **codes 关闭守卫**(finderA#2):遮罩点击→二次确认拦截 ✅;取消回展示;Esc 无操作(保守安全);「我已保存」正常关
+- **S2 登录二段**:mfaPending→/mfa 挑战页(TOTP/恢复码双 tab)→TOTP 进工作台;解绑后重登单因子直达
+- **S3 #59 审计**:MFA_VERIFY_SUCCESS+AUTH_LOGIN 同 createdAt 同事务双行(实名+{method:totp});mfaPending 第一段零伪装 AUTH_LOGIN;MFA_* 全族 resource=security;恢复码 [REDACTED];管理仪表盘中文标签(开启/关闭两步验证/恢复码使用/两步验证通过)在位
+- **S4 自助解绑·恢复码通道**:危险确认(四件套预告文案)→disable→成功即被踢 /login;DB 实锤 enabled=0/secret=null/码0/**session=0**
+- **S5 admin 代解绑**:「重置两步验证」→危险确认→mfa-reset 200;DB 实锤三件套清+**session=1 存活**(不撤 session 分野 vs S4);heartbeat 200 会话持续有效;审计 MFA_ADMIN_DISABLE(user=admin)
+- **S6 API 边界**:PATCH twoFactorEnabled→422 VAL_001(废弃引导新端点);XOR 都给/都缺→422;已绑定态 enable-setup→400 MFA_003(不可重跑,守卫正确);disable TOTP 通道→200(XOR 双通道互补)
+- **S7 复原**:acctest48 DB 终态全清(enabled=0/secret=null/码0/session=0);密码现值 Acctest48#2027 未动
+
+### Design decisions
+- [2026-12-26] 决策:**验收编排=绑定→守卫→二段→审计→恢复码通道解绑→重绑→代解绑→API 边界→复原**,破坏性路径(解绑/踢 session)穿插在重绑闭环内,每步 DB 直查断言。理由:最小化绑定次数(5 次)且每步有独立可核对面。
+- [2026-12-26] 决策:**backend test 四验收口**——首验(schema Cascade timeout 30s)+二验(exportImport timeout 5s)失败集漂移+各自单跑绿,三验+四验连续两验绿(839/839×2)实锤 flaky,完全对齐批 16 lead「连续两验绿」口径。
+
+### 顺带发现(非缺陷,记录)
+1. MFA_DISABLE failure 行(XOR 422 拒绝留痕 detail={reason:VAL_001})——与 SYSTEM_RESTORE failure 先例同构,符合 #59 爆破可见性语义
+2. enable-setup 已绑定态 400 MFA_003 不可重跑——用户关页丢 secret 需解绑重绑;与 confirm 事务内置位一致
+3. 恢复码相 Esc 无操作——保守安全(凭证不丢失优先)
+
+### 质量门终值(停栈无负载亲跑,重定向取码)
+九门全过:shared 59 EXIT=0×3 / backend lint+tsc EXIT=0 / backend test 839(三验+四验连绿 EXIT=0) / frontend 373 EXIT=0×3。**基线 809/59/355 只增不减达标,与 lead 终值一致。**
+
+### Open questions
+- (无新增——顶部 OQ 3 条维持待用户裁决,不阻塞关票)
