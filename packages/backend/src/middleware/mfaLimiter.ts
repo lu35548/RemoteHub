@@ -15,9 +15,10 @@ export const mfaVerifyLimiter = rateLimit({
   message: RATE_LIMIT_MESSAGE,
 });
 
-// setup/confirm 复用 RATE_LIMIT_MFA_VERIFY_MAX（#30 review F3 裁决：语义同为「mfa 流程防爆破」，
-// 不新加 env 变量）；同一实例挂两端点 → setup+confirm 共享一份 per-IP 配额（比各自 5/min 更紧），
-// 正常绑定流 1 setup + 1 confirm = 2 次/min，余量充足；且防持 mfa token 者 10^6 TOTP 空间猜测（confirm）。
+// #67：挑战流 setup/confirm 端点已砍，本 limiter 现由自助流 enable-setup/enable-confirm 使用
+// （语义同「mfa 流程防爆破」，复用 RATE_LIMIT_MFA_VERIFY_MAX 不新加 env 变量，#30 review F3 裁决）；
+// 同一实例挂两端点 → setup+confirm 共享一份 per-IP 配额（比各自 5/min 更紧），
+// 正常绑定流 1 setup + 1 confirm = 2 次/min，余量充足；且防持 token 者 TOTP 空间猜测（confirm）。
 export const mfaSetupConfirmLimiter = rateLimit({
   windowMs: 60_000,
   limit: env.RATE_LIMIT_MFA_VERIFY_MAX,
