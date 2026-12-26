@@ -104,6 +104,22 @@ describe('MfaSettingsModal（票 #57）', () => {
     for (const c of CODES) expect(screen.getByText(c)).toBeInTheDocument();
   });
 
+  it('codes 阶段点遮罩关闭 → 二次确认拦截(恢复码唯一性守卫);确认后才真关', async () => {
+    state.setupData = SETUP_DATA;
+    state.enableConfirm.mockResolvedValue({ recoveryCodes: CODES });
+    const { onClose } = renderModal();
+    fireEvent.click(screen.getByRole('button', { name: '开启两步验证' }));
+    fireEvent.change(screen.getByLabelText('验证码确认'), { target: { value: '654321' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认启用' }));
+    await waitFor(() => expect(screen.getByText('请保存恢复码')).toBeInTheDocument());
+    // 遮罩点击(Modal 背景 onClick=onClose prop)被 handleClose 拦截:不关,先弹确认
+    fireEvent.click(document.querySelector('body > div.fixed.inset-0')!);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('恢复码仅展示这一次，关闭后无法再次查看。确认已妥善保存？')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
   it('enable-confirm 失败 → 内联错误停留 setup 面板可重试', async () => {
     state.setupData = SETUP_DATA;
     state.enableConfirm.mockRejectedValue({ error: { code: 'MFA_001', message: '动态验证码错误' } });

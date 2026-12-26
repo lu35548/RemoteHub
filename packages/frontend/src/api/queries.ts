@@ -10,7 +10,7 @@ import type {
   ConnectionListItem, ConnectionDetail, CreateConnectionRequest, UpdateConnectionRequest,
   ConnectionListQuery, ConnectionStats,
   MemberListItem, AddMemberRequest, UpdateMemberRoleRequest,
-  UserListItem, AdminUpdateUserRequest, UserSearchResult, RegisterRequest,
+  UserListItem, UserSearchResult, RegisterRequest,
   PaginatedResponse, ForgotPasswordRequest, ResetPasswordRequest, AdminResetLinkResponse,
   MfaPendingLoginResponse, MfaSetupResponse, MfaConfirmRequest, MfaConfirmResponse, MfaVerifyRequest,
   NotificationType,
@@ -549,14 +549,8 @@ export function useSearchUsers(q: string) {
   });
 }
 
-export function useUpdateUser() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: AdminUpdateUserRequest }) =>
-      api.patch(`/users/${id}`, data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
-  });
-}
+// useUpdateUser 已删（批16 code-review finderB:PATCH twoFactorEnabled 废弃后零调用方;
+// admin 代操作统一走 useAdminMfaReset。如未来需要通用 PATCH 用户,按彼时契约重建)
 
 export function useDeleteUser() {
   const qc = useQueryClient();

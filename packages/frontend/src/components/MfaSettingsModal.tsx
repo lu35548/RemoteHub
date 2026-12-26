@@ -93,6 +93,21 @@ const MfaSettingsModal: React.FC<MfaSettingsModalProps> = ({ isOpen, onClose, tw
     });
   };
 
+  // ─── 关闭守卫（批16 code-review finderA#2）：codes 阶段误触 X/遮罩/ESC = 唯一凭证永久丢失
+  // （后端只存 hash,前端 state 随关闭重置,无再展示途径）→ 拦截走二次确认;「我已保存」按钮是显式声明,直通 onClose
+  const handleClose = () => {
+    if (phase === 'codes') {
+      confirm({
+        title: '保存恢复码',
+        message: '恢复码仅展示这一次，关闭后无法再次查看。确认已妥善保存？',
+        variant: 'danger',
+        onConfirm: onClose,
+      });
+      return;
+    }
+    onClose();
+  };
+
   // ─── 面板内容 ────────────────────────────────────────────────
   let body: React.ReactNode;
   if (phase === 'setup') {
@@ -299,7 +314,7 @@ const MfaSettingsModal: React.FC<MfaSettingsModalProps> = ({ isOpen, onClose, tw
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="max-w-md">
+    <Modal isOpen={isOpen} onClose={handleClose} className="max-w-md">
       <div className="p-6">
         <div className="flex items-center gap-2 mb-4">
           <ShieldCheck className="text-blue-400" size={18} />

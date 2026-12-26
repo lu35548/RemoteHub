@@ -4,6 +4,7 @@
 
 - [ ] **挑战流 setup/confirm 端点存续**(批 16 be 线移交):批 16 后 API 面已无「enabled=true+secret=null」制造通道(PATCH 废弃+自助流原子置位),该态只剩历史遗留数据;挑战流三端点(登录二段 setup/confirm/verify)中 setup/confirm 是否砍除(FE mfaStage='setup' 分支同步)待裁决。verify 必须保留(登录二段)。详见批 16 be 线 section OQ。
 - [ ] **恢复码事务外占用**(批 16 code-review F2,pre_existing):verifySecondFactor 的恢复码 CAS 占用在收尾事务之外,DB 抖动时码已烧而登录/解绑未发生(逐枚耗尽面);main 旧代码同款,批 16 事务扩为 3 条插入略放大失败面。修法候选:占用挪进收尾事务或失败回滚占用。动事务语义需谨慎,独立小票候选。
+- [ ] **mfa 并发竞态细化**(批 16 finderD#2,与上条同域合并小票候选):adminDisableMfa 事务内 user.update 无条件写,与用户 enable-confirm 的 CAS 并发时(admin 在 confirm commit 后落锤)会把刚写入的 secret 抹回 null+删光恢复码,confirm 侧已返回 200——两端各拿矛盾结果。窗口极窄(admin 精确时机)且 admin 可重试,不阻塞。修法候选:事务内条件写(updateMany where 期望态+count 检查)+冲突显式返回。
 
 - [x] **#53 验收发现①:mfa 解绑(disable)端点缺失**(批 14 路径 2 实测)——✅ 立项 #57(2026-12-01 批 15,与发现②合并一张 P2 票,disable 需 TOTP/恢复码再验证+全 session 撤销语义)。
 - [x] **#53 验收发现②:mfa 启用开关无应用内入口**(批 14 路径 2 实测)——✅ 立项 #57(2026-12-01 批 15,与发现①合并一张 P2 票)。
@@ -1542,3 +1543,4 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 - **code-review(max)战果**:1 security(F1 恢复码明文落审计——SENSITIVE_FIELDS 缺复数键,已修+集成脱敏断言回归锁)/1 pre_existing(F2 恢复码事务外占用,挂顶部 OQ)/7 nit 全修(F3-F8+E1-E2 含 resource 桶统一 security/method 接线)。两条候选被验证驳回(enable-setup 守卫在位/logout 缓存无残留)。
 - **质量门终值(lead 亲跑)**:shared 59 / backend 839(+30) / frontend 372(+17),双侧 tsc EXIT=0。backend 全量首验一红系负载假红(连续两验绿实锤,与批 13b 特征同)。
 - **待办移交**:真机浏览器级验收(mfa 全链绑定→启用→登录二段→审计可见→解绑→全 session 被踢+admin 代解绑)未做——批 16 AC 项,另约验收会话;#57/#59 关票与 PR 开启随验收后。
+- **finder 迟到补报消化(2026-12-26)**:6 个 finder 在主 review 收口后陆续返回,对账已修复集后 2 条新增:F1 重复确认(finderD/A/C 三路独立命中同一 security 泄漏)+**codes 阶段关闭守卫缺失**(finderA#2,Modal 版引入的凭证丢失通道,已修=handleClose 拦截+二次确认+测试锁);adminDisableMfa 并发竞态(finderD#2)挂 OQ 与 F2 同域;useUpdateUser 死导出清理+import 残留清(零行为)。frontend 终值 373(+1 守卫用例)。
