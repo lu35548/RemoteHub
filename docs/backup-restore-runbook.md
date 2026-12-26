@@ -23,6 +23,9 @@ admin 手动触发 `POST /api/v1/admin/backups`。retention 默认保留最新 3
 
 > 恢复 = 用备份文件替换生产库文件。VACUUM INTO 是单向快照，不能反向恢复；
 > 在线替换运行中的库文件有 WAL/句柄风险，因此恢复窗口要求停栈。
+> **停栈 ≠ WAL 已清**：backend 异常退出或 stop 时序可在卷内残留 `-wal`/`-shm`，
+> 覆盖主文件后旧 WAL 与新库页结构不匹配，起栈即 `database disk image is malformed`
+> （2026-11-20 演练实锤）。第 3 步命令中的 `rm -f` **不可省**。
 
 ### 1. 停栈（backend 必须完全停止写）
 
@@ -53,6 +56,7 @@ docker run --rm -v "$(pwd):/work" alpine sh -c \
 
 ```bash
 # 起临时容器把校验过的备份写入库卷（覆盖 prod.db；建议先留原库副本）
+# 末尾 rm -f 必带：清残留 -wal/-shm，否则旧 WAL 与新库页结构不匹配 → malformed
 docker run --rm -v "$(pwd):/work" -v remotehub_sqlite-data:/data alpine \
   sh -c "cp /data/prod.db /data/prod.db.pre-restore && cp /work/restore.db /data/prod.db && rm -f /data/prod.db-wal /data/prod.db-shm"
 ```
@@ -74,6 +78,9 @@ backend 启动时 `migrate deploy` 会自动把旧 schema 备份升到当前版�
 
 - **备份失败**：admin 会收到 `BACKUP_FAILED` 通知（WS 即时 + NotificationQueue 离线可达），
   logger 同步落 `Backup failed`。排查源库路径（`DATABASE_URL` 相对路径已锚定）与卷空间。
+- **恢复后 `database disk image is malformed`**：停栈后卷内残留的 `-wal`/`-shm` 与替换进来的
+  新库页结构不匹配（备份文件本身完好，可先按第 2 步直读校验）。处置：重做第 3 步，确认命令
+  含 `rm -f /data/prod.db-wal /data/prod.db-shm`；起栈前可 `ls /data` 核对无残留。
 - **恢复后无法登录/数据异常**：检查是否误用 `.tmp` 半成品（残留文件不在列表端点内，
   人工恢复时以 `backup-*.db` 正式名为准）或跨 `ENCRYPTION_KEY` 的备份（连接密文不可解，
   密钥指纹不匹配属预期——密文与密钥同生命周期）。
