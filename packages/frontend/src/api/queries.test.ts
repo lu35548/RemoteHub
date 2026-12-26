@@ -38,9 +38,9 @@ vi.mock('./client.js', () => ({
   ensureRefreshed: vi.fn().mockResolvedValue(null),
 }));
 
-import { exportAuditLogsCsv, launchConnection, useAuditLogs, useDashboard, useForgotPassword, useProjectStats, useResetPassword, useAdminResetLink, useUserStats, useNotifications, useMarkNotificationRead, useMarkAllNotificationsRead, NOTIFICATION_QUERY_KEY, useAdminBackups, useTriggerBackup, downloadBackup, BACKUP_QUERY_KEY, useConnections, useConnectionStats, useGlobalConnectionStats, useBatchArchive, useBatchRestore, useDeleteConnection, useCloneConnection, useUsers, useProjects } from './queries';
+import { exportAuditLogsCsv, launchConnection, useAuditLogs, useDashboard, useForgotPassword, useProjectStats, useResetPassword, useAdminResetLink, useAdminMfaReset, useMfaEnableSetup, useMfaEnableConfirm, useMfaDisable, useUserStats, useNotifications, useMarkNotificationRead, useMarkAllNotificationsRead, NOTIFICATION_QUERY_KEY, useAdminBackups, useTriggerBackup, downloadBackup, BACKUP_QUERY_KEY, useConnections, useConnectionStats, useGlobalConnectionStats, useBatchArchive, useBatchRestore, useDeleteConnection, useCloneConnection, useUsers, useProjects } from './queries';
 import { keepPreviousData } from '@tanstack/react-query';
-import { api, ensureRefreshed } from './client.js';
+import { api, ensureRefreshed, setAccessToken } from './client.js';
 import type { AuditLogQuery } from '@remotehub/shared';
 
 // 监控端点是非分页读端点：queryFn 须走剥 data 壳的 api.get（getRaw 返回完整响应体，真机联调教训）
@@ -367,6 +367,62 @@ describe('密码重置 hooks（票 #29）', () => {
     useAdminResetLink();
     (mutationCaptured!.mutationFn as (d: unknown) => unknown)('u2');
     expect(api.post).toHaveBeenCalledWith('/admin/users/u2/reset-link');
+  });
+});
+
+// ── #57 批16 mfa 生命周期 hooks ──
+// access token 通道（非 aud:'mfa' 挑战 token）：enable 流 URL/载荷契约 + disable 的会话空窗处理
+// （onSuccess 清 token 对齐 useChangePassword）+ admin 代解绑端点契约
+describe('mfa 生命周期 hooks（#57 批16）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    captured = undefined;
+    mutationCaptured = undefined;
+  });
+
+  it('useMfaEnableSetup：queryKey 独立 + stateless POST 三闸全关（secret 不静默换，同 useMfaSetup review F1）', () => {
+    useMfaEnableSetup(true);
+    expect(captured).toMatchObject({
+      queryKey: ['mfa-enable-setup'],
+      enabled: true,
+      retry: false,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      staleTime: Infinity,
+    });
+    (captured!.queryFn as () => unknown)();
+    expect(api.post).toHaveBeenCalledWith('/auth/mfa/enable-setup', {});
+  });
+
+  it('useMfaEnableConfirm：POST /auth/mfa/enable-confirm body {totpCode}；成功后 invalidate me', () => {
+    const invalidate = vi.fn();
+    (useQueryClient as ReturnType<typeof vi.fn>).mockReturnValueOnce({ invalidateQueries: invalidate } as never);
+    useMfaEnableConfirm();
+    (mutationCaptured!.mutationFn as (d: unknown) => unknown)({ totpCode: '654321' });
+    expect(api.post).toHaveBeenCalledWith('/auth/mfa/enable-confirm', { totpCode: '654321' });
+    (mutationCaptured!.onSuccess as () => void)();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['auth', 'me'] });
+  });
+
+  it('useMfaDisable：POST /auth/mfa/disable（totpCode/recoveryCode 二选一透传）；onSuccess 清 access token（会话空窗对齐改密）', () => {
+    const clear = vi.fn();
+    (useQueryClient as ReturnType<typeof vi.fn>).mockReturnValueOnce({ clear } as never);
+    useMfaDisable();
+    (mutationCaptured!.mutationFn as (d: unknown) => unknown)({ totpCode: '123456' });
+    expect(api.post).toHaveBeenCalledWith('/auth/mfa/disable', { totpCode: '123456' });
+    (mutationCaptured!.onSuccess as () => void)();
+    expect(setAccessToken).toHaveBeenLastCalledWith(null);
+    expect(clear).toHaveBeenCalled();
+  });
+
+  it('useAdminMfaReset：POST /admin/users/:id/mfa-reset（无 body）；成功后 invalidate users 列表', () => {
+    const invalidate = vi.fn();
+    (useQueryClient as ReturnType<typeof vi.fn>).mockReturnValueOnce({ invalidateQueries: invalidate } as never);
+    useAdminMfaReset();
+    (mutationCaptured!.mutationFn as (d: unknown) => unknown)('u2');
+    expect(api.post).toHaveBeenCalledWith('/admin/users/u2/mfa-reset');
+    (mutationCaptured!.onSuccess as () => void)();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['users'] });
   });
 });
 

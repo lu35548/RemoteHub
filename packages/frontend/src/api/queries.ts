@@ -82,6 +82,63 @@ export function useAdminResetLink() {
   });
 }
 
+// ─── #57 mfa 生命周期：用户自助启用/解绑 + admin 代解绑（access token 通道，非 aud:'mfa' 挑战 token）───
+// disable 请求体（本地镜像 API 形状：totpCode/recoveryCode 二选一，合流后可迁 shared）
+export interface MfaDisableRequest {
+  totpCode?: string;
+  recoveryCode?: string;
+}
+
+/** POST /auth/mfa/enable-setup：拉 secret + otpauth:// URI（挂载 phase 门控才拉取，retry 关闭）。
+ * stateless POST（后端每次 new Secret）：窗口回焦/断线重连重取会静默换 secret，
+ * 用户按旧 QR 提交动态码必错——三闸全关理由同 useMfaSetup（review F1 同款） */
+export function useMfaEnableSetup(enabled: boolean) {
+  return useQuery({
+    queryKey: ['mfa-enable-setup'],
+    queryFn: () => api.post<MfaSetupResponse>('/auth/mfa/enable-setup', {}),
+    enabled,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    staleTime: Infinity,
+  });
+}
+
+/** POST /auth/mfa/enable-confirm：校验一次 TOTP 即启用完成（置位在后端 confirm 事务内），恢复码一次性返回 */
+export function useMfaEnableConfirm() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { totpCode: string }) =>
+      api.post<MfaConfirmResponse>('/auth/mfa/enable-confirm', data),
+    // 启用完成 → me 的 twoFactorEnabled 变化（账号管理弹窗状态/入口文案随之刷新）
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['auth', 'me'] }),
+  });
+}
+
+/** POST /auth/mfa/disable：TOTP/恢复码再验证 → 解绑 + 全 session 撤销（后端契约对齐改密）。
+ * onSuccess 同 useChangePassword 会话空窗处理：清 token + 清缓存 + 跳登录页 */
+export function useMfaDisable() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: (data: MfaDisableRequest) => api.post('/auth/mfa/disable', data),
+    onSuccess: () => {
+      setAccessToken(null);
+      qc.clear();
+      navigate('/login');
+    },
+  });
+}
+
+/** POST /admin/users/:id/mfa-reset：admin 代解绑（D4 新端点，替代废弃的 PATCH twoFactorEnabled）。无 body */
+export function useAdminMfaReset() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/admin/users/${id}/mfa-reset`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
+  });
+}
+
 // ─── 2FA（票 #31）：三端点走 mfaRequest 专用通道（aud:'mfa' 挑战 token）───
 
 /** POST /auth/mfa/setup：发 secret + otpauth:// URI（绑定 phase 挂载时才拉取，retry 关闭——MFA_002 页面级重定向） */

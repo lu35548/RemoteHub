@@ -17,7 +17,7 @@ const { state } = vi.hoisted(() => ({
     deleteUser: vi.fn(),
     changePassword: vi.fn(),
     resetLink: vi.fn(),
-    updateUser: vi.fn(),
+    mfaReset: vi.fn(),
   },
 }));
 vi.mock('../api/queries', () => ({
@@ -34,7 +34,11 @@ vi.mock('../api/queries', () => ({
   useDeleteUser: () => ({ mutateAsync: state.deleteUser, isPending: false }),
   useChangePassword: () => ({ mutateAsync: state.changePassword, isPending: false }),
   useAdminResetLink: () => ({ mutateAsync: state.resetLink, isPending: false }),
-  useUpdateUser: () => ({ mutateAsync: state.updateUser, isPending: false }),
+  useAdminMfaReset: () => ({ mutateAsync: state.mfaReset, isPending: false }),
+  // MfaSettingsModal（UserManagementModal 内渲染）消费的三 hook——factory 随 import 扩展（缺 key 炸 "No export defined on the mock"）
+  useMfaEnableSetup: () => ({ data: undefined, isPending: false, isError: false, error: null }),
+  useMfaEnableConfirm: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useMfaDisable: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 // mock 按真实运行时形状造（backend listUsers select 输出：lastActiveAt string|null）
@@ -75,6 +79,7 @@ describe('UserManagementModal（T7）', () => {
     state.deleteUser.mockReset();
     state.changePassword.mockReset();
     state.resetLink.mockReset();
+    state.mfaReset.mockReset();
   });
 
   it('admin 渲染：双 tab + 个人资料卡（昵称/@用户名/角色徽章）+ 修改密码表单', () => {
@@ -87,6 +92,9 @@ describe('UserManagementModal（T7）', () => {
     expect(screen.getByText('管理员')).toBeInTheDocument();
     expect(screen.getByText('@admin')).toBeInTheDocument();
     expect(screen.getByText('ADMIN')).toBeInTheDocument();
+    // #57 D1：个人中心两步验证区块 + 管理入口
+    expect(screen.getByText('两步验证')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '管理' })).toBeInTheDocument();
     // 修改密码表单三输入 + 提交按钮
     expect(screen.getByLabelText('当前密码')).toBeInTheDocument();
     expect(screen.getByLabelText('新密码')).toBeInTheDocument();
@@ -228,33 +236,45 @@ describe('UserManagementModal（T7）', () => {
       expect((screen.getByLabelText('当前密码') as HTMLInputElement).value).toBe(''));
   });
 
-  // 票 #31：2FA 开关——对齐面板交互模式（icon 按钮 + 危险操作 confirm 确认）
-  it('2FA 开启按钮 → updateUser({twoFactorEnabled:true}) + toast', async () => {
-    state.users = [adminUser, userItem()];
-    state.updateUser.mockResolvedValue({});
+  // #57 批16 D4：admin 代解绑走 mfa-reset 新端点；开启闭环回归用户自助（PATCH twoFactorEnabled 已废弃，无代开入口）
+  it('2FA 状态展示：未启用行 ShieldOff 徽章、无重置入口；启用后才有重置按钮', () => {
+    state.users = [adminUser, userItem({ id: 'u2' }), userItem({ id: 'u3', username: 'lisi', nickname: '李四', twoFactorEnabled: true })];
     renderModal();
 
     openUsersTab();
-    fireEvent.click(screen.getByTitle('开启双因素认证'));
-    await waitFor(() => {
-      expect(state.updateUser).toHaveBeenCalledWith({ id: 'u2', data: { twoFactorEnabled: true } });
-    });
-    expect(await screen.findByText('已开启 2FA')).toBeInTheDocument();
+    // 徽章两态：未启用 ShieldOff（u2）/ 已启用 ShieldCheck（u3）各一
+    expect(screen.getAllByTitle('未启用两步验证')).toHaveLength(1);
+    expect(screen.getAllByTitle('已启用两步验证')).toHaveLength(1);
+    // 重置入口仅启用行（u3）持有，未启用行无绑定可重置
+    expect(screen.getAllByTitle('重置两步验证')).toHaveLength(1);
+    // PATCH 代开路径已消失：任何行都不再有「开启双因素认证」按钮
+    expect(screen.queryByTitle('开启双因素认证')).not.toBeInTheDocument();
   });
 
-  it('2FA 关闭按钮 → confirm 危险确认 → updateUser({twoFactorEnabled:false})', async () => {
+  it('重置两步验证：confirm 危险确认 → mfa-reset(u2) → toast', async () => {
     state.users = [adminUser, userItem({ id: 'u2', twoFactorEnabled: true })];
-    state.updateUser.mockResolvedValue({});
+    state.mfaReset.mockResolvedValue({});
     renderModal();
 
     openUsersTab();
-    fireEvent.click(screen.getByTitle('关闭双因素认证'));
-    expect(screen.getByText('关闭后将清除 张三 的验证器绑定并作废全部恢复码，确定继续？')).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('重置两步验证'));
+    expect(screen.getByText('重置后将清除 张三 的验证器绑定并作废全部恢复码，管理员重置后该用户可重新绑定。确定继续？')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '确认' }));
     await waitFor(() => {
-      expect(state.updateUser).toHaveBeenCalledWith({ id: 'u2', data: { twoFactorEnabled: false } });
+      expect(state.mfaReset).toHaveBeenCalledWith('u2');
     });
-    expect(await screen.findByText('已关闭 2FA')).toBeInTheDocument();
+    expect(await screen.findByText('已重置两步验证')).toBeInTheDocument();
+  });
+
+  it('重置两步验证失败 → toast 错误透出后端消息', async () => {
+    state.users = [adminUser, userItem({ id: 'u2', twoFactorEnabled: true })];
+    state.mfaReset.mockRejectedValue({ error: { code: 'AUTH_001', message: '无权操作该用户' } });
+    renderModal();
+
+    openUsersTab();
+    fireEvent.click(screen.getByTitle('重置两步验证'));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+    expect(await screen.findByText('无权操作该用户')).toBeInTheDocument();
   });
 });
 
