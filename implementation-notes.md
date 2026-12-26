@@ -1620,7 +1620,10 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 - [x] be17 双票完工(2026-12-26 报告+lead 抽查):#67 be844ef / #63 6ccf41e;839→838(-3+2);**#63 根因定案反转**——批 13b「clone 409 不落行」实为假阴性(落了 resourceId=null 的行,探针按源 id 查不到→误判),根因=Express 5 pillarjs/router 错误流 next(err) 离开子 router 时 unmount restore(req.params 恢复挂载点快照),res.json patch 异步时点活读 params.id 落空;修复=auditMiddleware 挂载时点快照 paramsId(通用覆盖 POST 子路径拒绝),1564e7a 程序化补行退役+防双写锁;service 裁决 generateMfaSetup/confirmMfaSetup 均保留(自助流复用),limiter 保留(enable-setup/enable-confirm 仍在用)
 - [x] 质量门终验(lead 亲跑九门全 EXIT=0,一次全绿零假红):shared 59 / backend 838 / frontend 370;砍用例口径 backend -3+2、frontend -9+7 自洽
 - [x] 真机验收全过(lead 单人串行,证据流水 `%TEMP%\remotehub-batch17-acceptance-evidence.md`):#62 首访 Network 零请求+恢复态反向实证 / #55 form field issue 消亡+搜索框 a11y / #58 RDP 菜单仅 3 项零 Zap 链 / #61 中文 404 页+回跳 / #63 clone 409 审计行 resourceId=连接 id(修复前 null 实锤)/ #67 压轴(b-user-094 清+全库遗留 [];setup/confirm 404;verify 守卫 401;mfaStage 恒 verify;挑战页双 tab;二段全链;复原 DB 实锤);console 全程零 error/warn
-- [ ] 关票(先证据评论后 close)→PR(feat→main merge commit)→main CI conclusion 核验
+- [x] 关票(7 票证据评论先落后 close completed)→**PR #69 MERGED**(merge commit b50ccfb,2026-12-26T07:37:58Z)→**main CI 首跑绿**(run 51916572956 conclusion:success,gh run watch --exit-status 事件驱动等待)——批 16 首跑红未重演(新增测试文件首位 import helpers/env 纪律生效,零新增触链文件)
+- [x] **父票 #64 关票**(用户确认,收官评论在案)——P2 全部子票(批 16 ×2+批 17 ×7)全关,open 票仅剩 #68(backlog);**Phase2-P2 正式收官**
+
+## [2026-12-26] P2 批 17:清尾 7 票(#55/#58/#60/#61/#62/#63/#67)✅
 
 ### Design decisions(lead 验收期)
 - [2026-12-26] 决策:**#60 落地形态订正**——rm -f 自 #38 初版(dd5ab9e)即在 runbook,票面「runbook 缺条目」预设失准,批 14 撞 malformed 系执行漏跟;真实缺口=零警示+FAQ 空白,落点改警示补强(fca5b13)。
