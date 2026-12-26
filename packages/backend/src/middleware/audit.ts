@@ -147,7 +147,7 @@ export function auditMiddleware(config: AuditConfig): RequestHandler {
       // 第一次 capture(object envelope)是唯一权威,后续 capture 一律短路
       auditWritten = true;
       if (config.skip?.(body)) return;
-      writeAuditLog(config, req, res, before, body);
+      writeAuditLog(config, req, res, before, body, paramsId);
     };
 
     const originalJson = res.json;
@@ -162,6 +162,14 @@ export function auditMiddleware(config: AuditConfig): RequestHandler {
       return (originalSend as (b?: unknown) => Response).call(res, body);
     }) as typeof res.send;
 
+    // #63:paramsId 快照——Express 5(pillarjs/router)错误流中,错误经 next(err) 离开子 router
+    // (app.use 挂载点)时执行 unmount restore:req.params 恢复挂载点快照、req.baseUrl 清空(实测
+    // clone 409 时 params={},clone 201 时 params 完整)。审计 setImmediate 时点读 req.params 已是
+    // restore 后的空壳,POST 子路径拒绝(如 clone 409)的 resourceId 兜底链(params.id)落空=null。
+    // PATCH/DELETE 有 before 快照(before.id 优先)不经过该兜底,故历史观察呈「仅 clone 分裂」。
+    // 快照取挂载时点值(restore 不影响中间件栈同步链内已读值),update/delete/clone 全方法通用。
+    const paramsId = typeof req.params.id === 'string' ? req.params.id : undefined;
+
     next();
   };
 }
@@ -172,6 +180,7 @@ function writeAuditLog(
   res: Response,
   before: Record<string, unknown> | null,
   body: unknown,
+  paramsId: string | undefined,
 ): void {
   setImmediate(() => {
     try {
@@ -192,7 +201,7 @@ function writeAuditLog(
             userId: req.user?.id ?? null, // login 未认证为 null（spec 口径）
             action: config.action,
             resource: config.resource,
-            resourceId: resolveResourceId(config, req, before, envelope),
+            resourceId: resolveResourceId(config, req, before, envelope, paramsId),
             result: success ? 'success' : 'failure',
             detail: Object.keys(detail).length > 0 ? JSON.stringify(detail) : null,
             ip: maskIp(req.ip),
@@ -216,6 +225,7 @@ function resolveResourceId(
   req: Request,
   before: Record<string, unknown> | null,
   envelope: Record<string, unknown>,
+  paramsId: string | undefined,
 ): string | null {
   // member 的 before.id 是 projectMember 行 id；user/project/connection 与 params.id 同值
   if (before && typeof before.id === 'string') return before.id;
@@ -225,10 +235,10 @@ function resolveResourceId(
   // params.id 是父资源 projectId，真 id 只在响应体（projectMember 行 id）
   const data = envelope.data;
   if (isRecord(data) && typeof data.id === 'string') return data.id;
-  // params 兜底仅取 params.id（decrypt-password 的 data 无 id）：不取 params.uid——
-  // member 的 uid 是 userId，before 快照降级时会把 userId 误记为 resourceId（review 修复）
-  const paramId = req.params.id;
-  if (typeof paramId === 'string' && paramId) return paramId;
+  // params 兜底用挂载时点快照（#63：错误流 setImmediate 时点 req.params 已被 Express 5
+  // unmount restore 清空，活读恒空）：不取 params.uid——member 的 uid 是 userId，
+  // before 快照降级时会把 userId 误记为 resourceId（review 修复）
+  if (paramsId) return paramsId;
   return null;
 }
 
