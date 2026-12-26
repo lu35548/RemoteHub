@@ -1639,5 +1639,33 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 ### Open questions(本批新挂)
 - (无新增——compose 卷库核查随部署事项,不挂 OQ 清单)
 
+---
+
+## [2026-12-26] P2 后:公网部署准备(compose 生产形态+TLS+deploy 脚本+部署文档)
+
+**Sizing:单人串行**(4 文件改动+本地 compose 验证,无并行面)。
+
+**用户拍板**:项目挂公网端口;纯 IP 直连(无域名)→TLS=**自签证书**(传输加密真实,浏览器首次信任);80 全量 301 到 443。三项缺口(NODE_ENV 形态/TLS/自动部署)+deploy.md 一并落地。
+
+### Design decisions
+- [2026-12-26] 决策:**TLS=自签 10 年证书+certs/ 卷挂载**(拒绝暂 HTTP:refresh cookie `secure:true` 硬编码(authController.ts:16),http 公网下浏览器直接丢弃 cookie,refresh 流程断——HTTPS 是唯一正解,现有代码与公网决策自洽;WS 已按 https→wss 自动推断 wsProtocol.ts:17 零改动)。备选:Let's Encrypt(需域名,用户无)/IP 证书(ACME 新 profile 不稳)。将来有域名:替换 certs/ 两文件即可切,nginx/compose 不动。
+- [2026-12-26] 决策:**NODE_ENV=production 进 compose environment**(批 12「compose 非生产形态」口径缺口就此消除;本地 compose 演练=生产形态,与批 14 生产 404 验收方向一致);compose environment 优先级高于 env_file,镜像无 NODE_ENV 处理(grep 实证)不冲突。
+- [2026-12-26] 决策:**frontend healthcheck 随 301 改 https 探测**(busybox wget --no-check-certificate;原 http 探测会跟随 301 落 https 证书校验失败恒红)。
+- [2026-12-26] 决策:**deploy.sh 探针用循环+退出条件**(非死等);证书生成参数化(REMOTEHUB_IP env 可选加 SAN,默认通用 CN)。
+
+### 进度
+- [x] 侦察(compose/nginx.conf build 期 COPY/ws wss 推断/cookie secure 硬编码/Dockerfile 无 NODE_ENV)
+- [x] 四文件落地:nginx.conf(80 全量 301+443 ssl 承载全量,原注释精华保留)/ compose(NODE_ENV=production+443 映射+certs 卷 ro+healthcheck 改 https 探测)/ **deploy.sh 重写(替换 v2 时代 MySQL+Caddy 死档脚本 00e902c——ADR-0002 后从未维护,旧内容引导 MySQL 数据源已失实)**/ docs/deploy.md(公网 IP 全文档含 Let's Encrypt 切换路径);.gitignore 补 certs/(私钥绝不入库);.env.example 补 NODE_ENV 行放弃(全角标点锚点失配,compose 已显式定死+文档覆盖)
+- [x] 本地 compose 运行级验证五项全过(override 端口 18080/18443——宿主 80/443 被 http.sys 占):双容器 healthy / https 反代 health 200 / http→301 / **NODE_ENV=production 生效实锤(backend 容器内直打 api-docs+swagger.json 双 404;18443 经 nginx 的 /api-docs 200=SPA fallback 前端壳,批 14「SPA 404 语义」预期形态)** / compose 卷库 legacy_state_users=0(**批 16 挂账销账**:composeDbUsers=1 仅 admin seed);静态校验 deploy.sh bash -n+compose config 先行双过
+- [ ] commit+PR
+
+### Tradeoffs(实施期实坑)
+- Git Bash MSYS 路径转换吃掉 openssl `-subj "/CN=..."`(转成 C:/Program Files/Git/CN=...)——MSYS_NO_PATHCONV=1 前缀解决;deploy.sh 面向 Linux 服务器无此坑,本地手动验证踩到(2>/dev/null 吞错再犯,去壳见真错)。
+- compose 补丁锚点三连失配(全角标点/`depends_on:` 双处/脚本缝补损坏)——node 补丁脚本重写+regex 锚定(443 注释行尾)解;「depends_on 全文两处」靠补丁 1 先插入 443 行制造唯一上下文。
+- 本地 80/443 被系统占(http.sys PID 4)——compose override(`!override` ports 18080/18443)完成运行级验证,映射端口非验证本质。
+
+### Open questions
+- (无)
+
 ### Open questions
 - (无新增——#68 已挂 backlog 本批不做)
