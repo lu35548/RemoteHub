@@ -146,6 +146,7 @@ const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({ isOpen, onClo
                 ) : (
                   <input
                     type="text"
+                    name="member-search"
                     placeholder="搜索用户名或昵称..."
                     value={searchQ}
                     aria-label="搜索用户"
@@ -180,6 +181,7 @@ const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({ isOpen, onClo
               <div className="space-y-1">
                 <label className="text-xs text-slate-500">角色</label>
                 <select
+                  name="new-member-role"
                   aria-label="新成员角色"
                   value={addRole}
                   onChange={(e) => setAddRole(e.target.value as MemberRole)}
@@ -227,6 +229,7 @@ const ProjectMembersModal: React.FC<ProjectMembersModalProps> = ({ isOpen, onClo
                   {canManage && !isSelf && (
                     <>
                       <select
+                        name={`member-role-${m.id}`}
                         aria-label={`角色-${displayName(m)}`}
                         value={m.role}
                         disabled={updateRoleMutation.isPending}

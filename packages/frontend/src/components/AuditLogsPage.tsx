@@ -74,6 +74,7 @@ const AuditLogsPage: React.FC = () => {
       {/* 筛选栏：用户 / 操作 / 资源 / 日期起止 / result segmented（默认全部） */}
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <select
+          name="filter-user"
           aria-label="操作用户"
           className={selectClass}
           value={filters.userId ?? ''}
@@ -85,6 +86,7 @@ const AuditLogsPage: React.FC = () => {
           ))}
         </select>
         <select
+          name="filter-action"
           aria-label="操作类型"
           className={selectClass}
           value={filters.action ?? ''}
@@ -96,6 +98,7 @@ const AuditLogsPage: React.FC = () => {
           ))}
         </select>
         <select
+          name="filter-resource"
           aria-label="资源类型"
           className={selectClass}
           value={filters.resource ?? ''}
@@ -108,6 +111,7 @@ const AuditLogsPage: React.FC = () => {
         </select>
         <input
           type="date"
+          name="filter-start-date"
           aria-label="开始日期"
           className={selectClass}
           value={filters.startDate ?? ''}
@@ -115,6 +119,7 @@ const AuditLogsPage: React.FC = () => {
         />
         <input
           type="date"
+          name="filter-end-date"
           aria-label="结束日期"
           className={selectClass}
           value={filters.endDate ?? ''}

@@ -145,7 +145,7 @@ const AdminProjectsPage: React.FC = () => {
       {/* 列表卡（表头全选 + 行 checkbox + 状态徽章；空态文案随 tab 区分） */}
       <div className="mt-4 rounded-xl border border-white/10 bg-slate-900">
         <div className="flex items-center gap-3 border-b border-white/10 px-4 py-2.5 text-xs text-slate-400">
-          <input type="checkbox" aria-label="全选本页" checked={allSelected} onChange={toggleAll} className="h-4 w-4 accent-blue-600" />
+          <input type="checkbox" name="select-all" aria-label="全选本页" checked={allSelected} onChange={toggleAll} className="h-4 w-4 accent-blue-600" />
           <span>项目</span>
           <span className="ml-auto">状态</span>
         </div>
@@ -160,6 +160,7 @@ const AdminProjectsPage: React.FC = () => {
                 <li key={p.id} className="flex items-center gap-3 border-b border-white/5 px-4 py-2.5 text-sm last:border-b-0">
                   <input
                     type="checkbox"
+                    name={`select-${p.id}`}
                     aria-label={`选择 ${p.name}`}
                     checked={selectedIds.includes(p.id)}
                     onChange={() => toggleRow(p.id)}

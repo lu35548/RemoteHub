@@ -57,3 +57,56 @@ describe('Modal a11y（批 13a 对话框 role + 焦点管理）', () => {
     await waitFor(() => expect(document.activeElement).toBe(document.body));
   });
 });
+
+// ── #55 focus trap：Tab/Shift+Tab 框内环绕,焦点不逃逸进背景 ──
+describe('Modal focus trap（#55,批 10 M3 挂账落地）', () => {
+  /** 陷阱测试壳:框内两可见按钮 + 一个 display:none 按钮(DOM 序居末,验证可见性过滤) */
+  function TrapHarness() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>打开弹窗</button>
+        <Modal isOpen={open} onClose={() => setOpen(false)}>
+          <button>第一个</button>
+          <button>末尾按钮</button>
+          <button style={{ display: 'none' }}>隐藏按钮</button>
+        </Modal>
+      </>
+    );
+  }
+
+  it('尾元素 Tab 环绕回首元素;隐藏元素不进焦点序列', async () => {
+    render(<TrapHarness />);
+    fireEvent.click(screen.getByRole('button', { name: '打开弹窗' }));
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => expect(dialog).toHaveFocus());
+
+    const first = screen.getByRole('button', { name: '第一个' });
+    const last = screen.getByRole('button', { name: '末尾按钮' });
+    // display:none 按钮被 a11y tree 剔除(getByRole 不可达),经 DOM 直查
+    const hidden = dialog.querySelector('button[style*="display: none"]') as HTMLButtonElement;
+    expect(hidden).not.toBeNull();
+
+    // 焦点落尾元素 → Tab → preventDefault 环绕回首元素(隐藏按钮 display:none 不接管)
+    last.focus();
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+    expect(first).toHaveFocus();
+
+    // 隐藏按钮断言未被 Tab 链命中(双保险:焦点序列过滤证)
+    expect(hidden).not.toHaveFocus();
+  });
+
+  it('首元素 Shift+Tab 环绕回尾元素', async () => {
+    render(<TrapHarness />);
+    fireEvent.click(screen.getByRole('button', { name: '打开弹窗' }));
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => expect(dialog).toHaveFocus());
+
+    const first = screen.getByRole('button', { name: '第一个' });
+    const last = screen.getByRole('button', { name: '末尾按钮' });
+
+    first.focus();
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+    expect(last).toHaveFocus();
+  });
+});
