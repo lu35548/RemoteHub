@@ -2,6 +2,9 @@
 
 ## 活跃 Open Questions
 
+- [ ] **挑战流 setup/confirm 端点存续**(批 16 be 线移交):批 16 后 API 面已无「enabled=true+secret=null」制造通道(PATCH 废弃+自助流原子置位),该态只剩历史遗留数据;挑战流三端点(登录二段 setup/confirm/verify)中 setup/confirm 是否砍除(FE mfaStage='setup' 分支同步)待裁决。verify 必须保留(登录二段)。详见批 16 be 线 section OQ。
+- [ ] **恢复码事务外占用**(批 16 code-review F2,pre_existing):verifySecondFactor 的恢复码 CAS 占用在收尾事务之外,DB 抖动时码已烧而登录/解绑未发生(逐枚耗尽面);main 旧代码同款,批 16 事务扩为 3 条插入略放大失败面。修法候选:占用挪进收尾事务或失败回滚占用。动事务语义需谨慎,独立小票候选。
+
 - [x] **#53 验收发现①:mfa 解绑(disable)端点缺失**(批 14 路径 2 实测)——✅ 立项 #57(2026-12-01 批 15,与发现②合并一张 P2 票,disable 需 TOTP/恢复码再验证+全 session 撤销语义)。
 - [x] **#53 验收发现②:mfa 启用开关无应用内入口**(批 14 路径 2 实测)——✅ 立项 #57(2026-12-01 批 15,与发现①合并一张 P2 票)。
 - [x] **D7** Docker runtime libstdc++ —— ✅ 查证反转：node:20-alpine 自带 libstdc++，spec §1.4 不补；builder build tools 保留作 prebuild fallback；plan 验证项 docker build 后 `require('better-sqlite3')` 坐实
@@ -1532,3 +1535,10 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 ### Open questions（移交 lead）
 - **挑战流 setup/confirm 的存续**:批 16 后 API 面无「enabled=true+secret=null」制造通道（PATCH 废弃+自助流原子置位）,该态只剩批 16 前历史遗留数据。后续批次是否砍除挑战流 setup/confirm 端点（FE 同步）待裁决;登录 mfaStage='setup' 分支同理。
 - **fe 线联动**:PATCH 400 语义 + 新端点 4 个已就绪;UserManagementModal 开关迁移/UpdateUserInput 摘除归 fe 线（工作树已有 fe 改动,未核对本批端点形状是否一致）。
+
+### Lead 收口(2026-12-26)
+- **实施编成**:lead 契约锚定(129da2c shared 枚举+端点路径死锚,消除唯一协调点)→ 2 implementer 并行(be16/fe16,sonnet,所有权零重叠)→ lead 联调对齐+review 收口。commit 链:129da2c→6948fa3(fe)→8559bc9(be)→2725532(联调)→b5482c2(笔误)→d839681(review 修复批)。
+- **联调劈叉一次**:enable-confirm body 与 disable 字段名——锅在 lead 给 fe 的契约锚点(secret 暂存方想当然成后端暂存;字段名写 totpCode 而 be 对齐现状用 token),fe 侧对齐修复(2725532)。教训:**并行线的契约锚点必须从现有实现形状推导,不可从票面文字想当然**。
+- **code-review(max)战果**:1 security(F1 恢复码明文落审计——SENSITIVE_FIELDS 缺复数键,已修+集成脱敏断言回归锁)/1 pre_existing(F2 恢复码事务外占用,挂顶部 OQ)/7 nit 全修(F3-F8+E1-E2 含 resource 桶统一 security/method 接线)。两条候选被验证驳回(enable-setup 守卫在位/logout 缓存无残留)。
+- **质量门终值(lead 亲跑)**:shared 59 / backend 839(+30) / frontend 372(+17),双侧 tsc EXIT=0。backend 全量首验一红系负载假红(连续两验绿实锤,与批 13b 特征同)。
+- **待办移交**:真机浏览器级验收(mfa 全链绑定→启用→登录二段→审计可见→解绑→全 session 被踢+admin 代解绑)未做——批 16 AC 项,另约验收会话;#57/#59 关票与 PR 开启随验收后。
