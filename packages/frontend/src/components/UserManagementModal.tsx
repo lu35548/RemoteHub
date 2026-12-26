@@ -320,6 +320,7 @@ const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen, onClo
             </p>
             <input
               type="text"
+              name="reset-link"
               readOnly
               value={resetLinkInfo.resetLink}
               aria-label="重置链接"

@@ -359,9 +359,12 @@ const Sidebar: React.FC<SidebarProps> = ({
             ) : (
               <div className="relative group animate-in fade-in zoom-in-95 duration-300 w-full">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-blue-400 transition-colors w-3.5 h-3.5" />
-                <input 
+                <input
                   ref={searchInputRef}
-                  type="text" 
+                  id="sidebar-project-search"
+                  name="project-search"
+                  type="text"
+                  aria-label="搜索项目"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="搜索客户..."

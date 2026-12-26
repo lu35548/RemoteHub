@@ -23,7 +23,7 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, children, classNa
   const [isRendered, setIsRendered] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
   // a11y（批 13a）：对话框语义 + 打开即初始焦点 + 关闭焦点返回触发器
-  // （Tab 循环 focus trap 仍是 B 类批 13b 范围，本批不做）
+  // （#55 补 Tab 循环 focus trap，批 10 M3 挂账落地）
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -53,6 +53,30 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, children, classNa
 
   if (!isRendered) return null;
 
+  // #55 focus trap：Tab/Shift+Tab 在框内可聚焦元素间环绕（焦点圈定不逃逸进背景）。
+  // 可见性过滤三态判定（批 11/13b 实录）：jsdom offsetParent 恒 null、fixed 元素 offsetParent
+  // 也恒 null → 纯 offsetParent 过滤必崩，须 getComputedStyle display 兜底。
+  const handleTrapKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Tab' || !dialogRef.current) return;
+    const focusables = Array.from(
+      dialogRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((el) => el.offsetParent !== null || getComputedStyle(el).display !== 'none');
+    if (focusables.length === 0) return;
+    const first = focusables[0]!;
+    const last = focusables[focusables.length - 1]!;
+    if (e.shiftKey) {
+      if (document.activeElement === first || document.activeElement === dialogRef.current) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   return createPortal(
     <div
       className={`fixed inset-0 z-[100] flex items-center justify-center transition-all duration-300 ease-out-expo ${isVisible ? 'bg-slate-950/70 backdrop-blur-sm' : 'bg-slate-950/0 backdrop-blur-none'}`}
@@ -63,6 +87,7 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, children, classNa
         role="dialog"
         aria-modal="true"
         tabIndex={-1}
+        onKeyDown={handleTrapKeyDown}
         className={`relative bg-slate-900/80 border border-white/10 w-full shadow-2xl transform transition-all duration-300 ease-out-back backdrop-blur-xl ${className} ${isVisible ? 'scale-100 opacity-100 translate-y-0' : 'scale-95 opacity-0 translate-y-8'}`}
         onClick={(e) => e.stopPropagation()}
         style={{ boxShadow: '0 0 50px -12px rgba(0, 0, 0, 0.7)' }}

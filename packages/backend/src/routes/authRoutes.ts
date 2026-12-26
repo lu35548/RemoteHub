@@ -336,76 +336,12 @@ authRoutes.post(
   authController.resetPassword,
 );
 
-// 2FA（票 #30）：mfaAuthMiddleware 守卫（aud:'mfa' 挑战 token，login 二段签发）。
-// 三端点均挂 per-IP 限流（TOTP 爆破节流，libcheck-auth §1；review F3 补 setup/confirm，
-// confirm 有 TOTP 猜测面），limiter 在 mfaAuth 之前（429 不消耗 mfa token 验签与查库）；
-// 三端点不挂审计（挑战阶段无 session/无业务写操作，session 建立时点已在 login 审计覆盖之外，票面未要求）。
-/**
- * @swagger
- * /api/v1/auth/mfa/setup:
- *   post:
- *     summary: 发起 2FA 绑定(mfa 挑战 token;返回 secret+otpauthUri)
- *     description: security 标 bearerAuth 系折中呈现;实际守卫为 mfaAuthMiddleware(aud:'mfa' 短时挑战 token,login 二段签发),非常规 access token。
- *     tags: [Auth]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: 绑定材料(secret 手输 / otpauthUri 渲染二维码)
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/SuccessResponse'
- *       401:
- *         $ref: '#/components/responses/Unauthorized'
- *       429:
- *         $ref: '#/components/responses/RateLimited'
- */
-authRoutes.post('/mfa/setup', mfaSetupConfirmLimiter, mfaAuthMiddleware, authController.mfaSetup);
-/**
- * @swagger
- * /api/v1/auth/mfa/confirm:
- *   post:
- *     summary: 确认 2FA 绑定(校验一次 TOTP 后落库,返回恢复码)
- *     description: security 标 bearerAuth 系折中呈现;实际守卫为 mfaAuthMiddleware(aud:'mfa' 短时挑战 token,login 二段签发),非常规 access token。
- *     tags: [Auth]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [secret, token]
- *             properties:
- *               secret: { type: string }
- *               token: { type: string, description: 6 位 TOTP }
- *     responses:
- *       200:
- *         description: 绑定完成(返回恢复码)
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/SuccessResponse'
- *       400:
- *         description: 验证码错误(MFA_001)或状态冲突(MFA_003)
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ErrorResponse'
- *       401:
- *         description: 挑战令牌无效/过期(MFA_002)
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ErrorResponse'
- *       429:
- *         $ref: '#/components/responses/RateLimited'
- *       422:
- *         $ref: '#/components/responses/ValidationError'
- */
-authRoutes.post('/mfa/confirm', mfaSetupConfirmLimiter, mfaAuthMiddleware, authController.mfaConfirm);
+// 2FA verify（票 #30；#67 砍挑战流 setup/confirm 后本段仅存 verify 端点）：mfaAuthMiddleware
+// 守卫（aud:'mfa' 挑战 token，login 二段签发）。挂 per-IP 限流（TOTP 爆破节流，libcheck-auth §1），
+// limiter 在 mfaAuth 之前（429 不消耗 mfa token 验签与查库）；
+// 不挂审计中间件（审计在 service 层双行/失败行，见 authController.mfaVerify 注释）。
+// #67：挑战流 setup/confirm 已砍——批 16 后「enabled=true 且 secret=null」态无制造通道，
+// 存量遗留走 admin mfa-reset 官方逃生通道；绑定需求走自助流 enable-setup/enable-confirm。
 /**
  * @swagger
  * /api/v1/auth/mfa/verify:

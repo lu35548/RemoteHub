@@ -2,9 +2,9 @@
 
 ## 活跃 Open Questions
 
-- [ ] **挑战流 setup/confirm 端点存续**(批 16 be 线移交):批 16 后 API 面已无「enabled=true+secret=null」制造通道(PATCH 废弃+自助流原子置位),该态只剩历史遗留数据;挑战流三端点(登录二段 setup/confirm/verify)中 setup/confirm 是否砍除(FE mfaStage='setup' 分支同步)待裁决。verify 必须保留(登录二段)。详见批 16 be 线 section OQ。
-- [ ] **恢复码事务外占用**(批 16 code-review F2,pre_existing):verifySecondFactor 的恢复码 CAS 占用在收尾事务之外,DB 抖动时码已烧而登录/解绑未发生(逐枚耗尽面);main 旧代码同款,批 16 事务扩为 3 条插入略放大失败面。修法候选:占用挪进收尾事务或失败回滚占用。动事务语义需谨慎,独立小票候选。
-- [ ] **mfa 并发竞态细化**(批 16 finderD#2,与上条同域合并小票候选):adminDisableMfa 事务内 user.update 无条件写,与用户 enable-confirm 的 CAS 并发时(admin 在 confirm commit 后落锤)会把刚写入的 secret 抹回 null+删光恢复码,confirm 侧已返回 200——两端各拿矛盾结果。窗口极窄(admin 精确时机)且 admin 可重试,不阻塞。修法候选:事务内条件写(updateMany where 期望态+count 检查)+冲突显式返回。
+- [x] **挑战流 setup/confirm 端点存续**(批 16 be 线移交)——✅ **用户拍板砍除**(2026-12-26 OQ 裁决):批 16 后该态无制造通道,dev 库遗留仅 b-user-094(批 11 造数);立项 **#67**(批 17 第 7 票,砍 setup/confirm+FE mfaStage='setup' 分支+b-user-094 三件套清);verify 保留不动。
+- [x] **恢复码事务外占用**(批 16 code-review F2,pre_existing)——✅ **合并开票挂 backlog**(2026-12-26 OQ 裁决,与下条同域):立项 **#68**(needs-triage),不进批 17(动事务语义需谨慎,批 17 清尾不稀释);低优先级,生产实测逐枚耗现再升级。
+- [x] **mfa 并发竞态细化**(批 16 finderD#2)——✅ **并入 #68**(2026-12-26 OQ 裁决):adminDisableMfa 无条件写 vs enable-confirm CAS 并发,窗口极窄可重试;修法候选事务内条件写+冲突显式返回,票面在案。
 
 - [x] **#53 验收发现①:mfa 解绑(disable)端点缺失**(批 14 路径 2 实测)——✅ 立项 #57(2026-12-01 批 15,与发现②合并一张 P2 票,disable 需 TOTP/恢复码再验证+全 session 撤销语义)。
 - [x] **#53 验收发现②:mfa 启用开关无应用内入口**(批 14 路径 2 实测)——✅ 立项 #57(2026-12-01 批 15,与发现①合并一张 P2 票)。
@@ -49,6 +49,25 @@
 - [x] **底表仍限 100**（批 10）：ConnectionModal 项目下拉/Via 依赖查找/全局 chips 走 page=1 底表，>100 时缺项是现状限制——是否扩大，交裁决。 —— ✅ 已做勾销(批 13b C4 抬 500,constants.ts:57 在案;2026-12-24 P2 立项核查订正)
 - [x] **单项目幂等 vs 批量幂等口径不对称**（批 10）：单项目重复 archive=幂等成功+再落一行审计；批量重复=skipped+零审计——rev-47-std nit,后续票若统一以批量口径为准需同步单项目语义。 —— ✅ 维持现状(纯口径差异,动幂等语义时统一)(批 13a 裁决)
 - [x] **越界页码显示边角**（批 10）：末页末条删除瞬间 footer 可显示「第 2/1 页」（消费方钳制已修,Pagination 组件自身不自正）——rev-49-std nit,记录备查。 —— ✅ 批 13a 落地(commit e8bc951/7c01588)
+
+---
+
+## [2026-12-26] 批 17 be17 线:#67 砍挑战流 + #63 根因定案 ✅
+
+### Design decisions
+- [2026-12-26] 决策:#63 产出走「中间件层通用修复」而非固化约定。理由:修复是一行快照(paramsId),通用覆盖一切 POST 子路径拒绝(transfer 422/409 拒绝行 resourceId 同步修复,全量跑旁证);固化约定会让所有后来者永久背「POST 拒绝须程序化留痕」的认知税。备选:固化约定(任务产出选项 2,程序化补行保留)。
+- [2026-12-26] 决策:mfa.integration.test.ts 绑定前置改走自助流 enable-setup/enable-confirm 真实链路而非 DB 直改造已绑定态。理由:真实链路免造密文 totpSecret(测试环境加密 key 耦合),且与生产路径同构;全分支覆盖不丢(mfaLifecycle 文件已有 enable 流错码/422/守卫/审计全链,本文件只作前置)。
+- [2026-12-26] 决策:login 的 mfaStage 判定(authService.ts:40 `secret ? 'verify' : 'setup'`)不动。理由:动它没有好落点——遗留用户若被当单因子放行等于靠历史数据 bug 自动解锁 2FA(安全语义更危险);若当 verify 恒 400 卡死。FE setup 分支由 fe17 砍后,遗留态用户卡挑战页 → admin mfa-reset 官方逃生通道语义自洽。
+
+### Deviations
+- 「安全③」用例的 session 断言从硬编码 0 改为相对计数(login 前后不变):绑定前置的单因子登录建了基线 1,原硬编码在新流程恒红;D4「不撤 session」锚点同步改相对+基线 3。
+- PROJECT_TRANSFER 审计断言加 result=success 过滤:修复后 POST 子路径拒绝行 resourceId 不再 null,3 个 admin 422/409 failure 行进入断言 where(修复生效旁证),按新语义对齐原断言意图。
+
+### Tradeoffs
+- #63 修复快照 paramsId 只覆盖 params.id 兜底,不快照整个 params(member 的 uid 兜底此前就被 review 修掉了,现无消费方)。备选:快照整个 req.params(通用性更彻底)——YAGNI,有新消费方再扩。
+
+### Open questions
+- compose 栈卷库(sqlite-data 卷)有否同态遗留用户:本机 Docker daemon 未运行无法核查;若部署环境曾跑过批 16 前版本且造过 enabled+secret=null 用户,需按同语义清(admin mfa-reset 或直改)。
 
 ---
 
@@ -1575,4 +1594,47 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 九门全过:shared 59 EXIT=0×3 / backend lint+tsc EXIT=0 / backend test 839(三验+四验连绿 EXIT=0) / frontend 373 EXIT=0×3。**基线 809/59/355 只增不减达标,与 lead 终值一致。**
 
 ### Open questions
-- (无新增——顶部 OQ 3 条维持待用户裁决,不阻塞关票)
+- (无新增——顶部 OQ 3 条已于同日裁决勾销,见下)
+
+### OQ 裁决(2026-12-26,验收后用户拍板)
+- **挑战流 setup/confirm → 砍除**:立项 #67(批 17 第 7 票,ready-for-agent);砍除面含 FE mfaStage='setup' 分支+b-user-094 遗留数据清(dev 库实测唯一遗留,批 11 造数账号);verify 保留。裁决依据:该态已无制造通道,真有遗留用户走 mfa-reset 官方逃生通道(批 16 验收过)。
+- **恢复码事务外占用 + mfa 并发竞态 → 合并开票挂 backlog**:立项 #68(needs-triage)。裁决依据:同域均动事务语义,窗口极窄均有恢复路径,批 17 已有 6 张清尾票不稀释;生产实测逐枚耗尽再升级优先级。
+
+---
+
+## [2026-12-26] P2 批 17:清尾 7 票(#55/#58/#60/#61/#62/#63/#67)
+
+**Sizing 判定(team-composition-patterns 表):轻量并行 2× implementer(sonnet)+ lead 收口**——前端 5 项(#67fe+#58+#55+#61+#62)同包集中交 fe17 独占 `packages/frontend`;后端 2 项(#67be+#63)交 be17 独占 `packages/backend`+dev 库;#60 纯文档 lead 顺手;真机验收 lead 单人串行(批 14/16 纪律)。
+
+### 开工侦察(契约锚点,lead 亲证)
+- **#67 be**:挑战流路由 authRoutes.ts:364 `/mfa/setup`/:408 `/mfa/confirm`(砍),:451 `/mfa/verify`(保留);controller mfaSetup(:192)/mfaConfirm(:200)(砍);**service confirmMfaSetup(:177) 被自助流 enable-confirm 复用(authController.ts:280 `{requireEnabled:false}`)——不可删**;generateMfaSetup 引用待查;swagger.test.ts:115 存在性断言删+operations 总数递减 2;mfa.integration.test.ts 步骤 0 遗留态整段移除。
+- **#67 fe**:MfaChallengePage.tsx:26/:34/:43 setup 三点;测试 8 处 setup 用例+client.test.ts:113。
+- **#58**:`triggerRdpProtocol`(:124) 唯一调用点=handleRdpSetupComplete(:136,rh-rdp:// 死协议唤起);RDP 真实直连=handleConnect(:144)→launch 端点(#46),与 Zap 链零耦合,砍除安全;downloadRdpFile(utils.ts:12)仅 :230「下载 RDP」菜单项消费(本地生成旧链路);isRdpConfigured/markRdpConfigured/generateRdpRegistryFile 服务 isRdpReady 态,砍后按零消费方口径清。
+- **#60**:spec 主文件=`docs/superpowers/specs/v2-master.md`(备份 runbook 章节)+phase2-backlog.md 如有。
+- **#63**:已有程序化绕行(1564e7a),调查票产出二选一(通用修复 or 固化约定);memory express-audit-clone-409-split 部分事实在案。
+
+### 进度
+- [x] Sizing+侦察+notes 开工
+- [x] lead:#60 spec 修订(commit fca5b13)——**裁决订正**:rm -f 自 #38 初版(dd5ab9e)即在 runbook,批 14 撞 malformed 系执行漏跟;真实缺口=零警示+FAQ 空白,落点改警示补强(blockquote+命令注释+FAQ 条目)+spec W2-6 口径行
+- [x] fe17 五票完工(2026-12-26 报告+lead 抽查):#67fe 20973bf / #58 18c0652 / #55 a458993+e6c6fb9 / #61 c6244f3 / #62 8d402b4;质量门 370 用例 EXIT=0×3(基线 373→删9增7净-2 自洽);关键裁决——#62 实锤「401 噪音系浏览器网络层日志 JS 不可抑」,杠杆改「不发注定失败的请求」(localStorage 会话提示位门控,过期态行为不变);#55 Modal trap 批 13a 注释挂账在案本批补齐+form field 实际补 15 处(票面写于旧基线,登录页等侦察已合规);#58 砍后零消费方 grep 证实(downloadBlob 保留)
+- [x] be17 双票完工(2026-12-26 报告+lead 抽查):#67 be844ef / #63 6ccf41e;839→838(-3+2);**#63 根因定案反转**——批 13b「clone 409 不落行」实为假阴性(落了 resourceId=null 的行,探针按源 id 查不到→误判),根因=Express 5 pillarjs/router 错误流 next(err) 离开子 router 时 unmount restore(req.params 恢复挂载点快照),res.json patch 异步时点活读 params.id 落空;修复=auditMiddleware 挂载时点快照 paramsId(通用覆盖 POST 子路径拒绝),1564e7a 程序化补行退役+防双写锁;service 裁决 generateMfaSetup/confirmMfaSetup 均保留(自助流复用),limiter 保留(enable-setup/enable-confirm 仍在用)
+- [x] 质量门终验(lead 亲跑九门全 EXIT=0,一次全绿零假红):shared 59 / backend 838 / frontend 370;砍用例口径 backend -3+2、frontend -9+7 自洽
+- [x] 真机验收全过(lead 单人串行,证据流水 `%TEMP%\remotehub-batch17-acceptance-evidence.md`):#62 首访 Network 零请求+恢复态反向实证 / #55 form field issue 消亡+搜索框 a11y / #58 RDP 菜单仅 3 项零 Zap 链 / #61 中文 404 页+回跳 / #63 clone 409 审计行 resourceId=连接 id(修复前 null 实锤)/ #67 压轴(b-user-094 清+全库遗留 [];setup/confirm 404;verify 守卫 401;mfaStage 恒 verify;挑战页双 tab;二段全链;复原 DB 实锤);console 全程零 error/warn
+- [ ] 关票(先证据评论后 close)→PR(feat→main merge commit)→main CI conclusion 核验
+
+### Design decisions(lead 验收期)
+- [2026-12-26] 决策:**#60 落地形态订正**——rm -f 自 #38 初版(dd5ab9e)即在 runbook,票面「runbook 缺条目」预设失准,批 14 撞 malformed 系执行漏跟;真实缺口=零警示+FAQ 空白,落点改警示补强(fca5b13)。
+- [2026-12-26] 决策:**#62 实现裁决采信 fe17**——401 噪音系浏览器网络层日志 JS 不可抑,唯一杠杆「不发注定失败的请求」(localStorage 会话提示位门控);已知边界(localStorage 单独清空而 cookie 存活→跳过 refresh 需重登录)注释落档。
+- [2026-12-26] 决策:**真机登出走 API**(UI 退出按钮被 Modal 遮罩挡+Esc/遮罩点击均不可达)——login→verify→logout 三连脚本清 session;AUTH_LOGOUT 审计行非本批 AC,验收无损。
+
+### Tradeoffs(验收期发现)
+- **mfa verify 裸调契约反面教材**:mfaToken 走 Authorization Bearer 头(mfaAuthMiddleware 解 aud),body 仅 {token|recoveryCode};body 传 mfaToken 字段恒 MFA_002——「字段形状想当然」再 +1(批 16 劈叉同源),已沉淀证据文档。
+- mfaToken 900s 窗口,过期/无效同报 MFA_002(防枚举,不区分)。
+- console 唯一 issue「Session History Skippable」count:1——Chrome 导航历史内部语义非本批代码,批 14/16 基线未见(Chrome 版本差异),记录备查不挂票。
+- compose 卷库遗留态核查未做(Docker daemon 未运行)——dev 库已零遗留,生产部署时自然核查,随 #67 关票注明。
+
+### Open questions(本批新挂)
+- (无新增——compose 卷库核查随部署事项,不挂 OQ 清单)
+
+### Open questions
+- (无新增——#68 已挂 backlog 本批不做)

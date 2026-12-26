@@ -13,18 +13,6 @@ vi.mock('../api/queries', () => ({
   launchConnection: launchMock,
 }));
 
-// RDP utils 边界 mock（DOM 下载副作用不在 jsdom 验证，真链路浏览器覆盖；downloadBlob 由 launchConnection 消费）
-const { rdpMocks } = vi.hoisted(() => ({
-  rdpMocks: {
-    isRdpConfigured: vi.fn(),
-    markRdpConfigured: vi.fn(),
-    downloadRdpFile: vi.fn(),
-    generateRdpRegistryFile: vi.fn(),
-    downloadBlob: vi.fn(),
-  },
-}));
-vi.mock('../utils', () => rdpMocks);
-
 const user = { id: 'u1', nickname: '管理员' };
 
 // mock 按真实运行时形状造（mapToListItem 输出）
@@ -239,45 +227,16 @@ describe('ConnectionCard 复制/密码系统（T6）', () => {
       openSpy.mockRestore();
     }
   });
-
-  it('RDP 卡片：Zap 状态按钮 + 菜单「配置直连/下载 RDP」', async () => {
-    const events = userEvent.setup();
-    renderCard(); // hostItem 默认 RDP
-
-    expect(screen.getByTitle('未配置直连')).toBeInTheDocument();
-
-    await events.click(screen.getByRole('button', { name: /更多/i }));
-    expect(screen.getByText('配置直连')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('下载 RDP'));
-    expect(rdpMocks.downloadRdpFile).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1' }));
-  });
-
-  it('RDP setup 流：Zap 打开引导 → 下载脚本 → 完成设置标记就绪并关闭', () => {
-    renderCard();
-
-    fireEvent.click(screen.getByTitle('未配置直连'));
-    expect(screen.getByText('配置 RDP 直连')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /下载配置脚本/ }));
-    expect(rdpMocks.generateRdpRegistryFile).toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: /我已安装，完成设置/ }));
-    expect(rdpMocks.markRdpConfigured).toHaveBeenCalled();
-    expect(screen.getByTitle('已配置直连')).toBeInTheDocument();
-    expect(screen.queryByText('配置 RDP 直连')).not.toBeInTheDocument();
-  });
 });
 
 // ── #46 一键直连 launch 分派 ──
 // 主按钮统一走 GET /connections/:id/launch（后端 PROTOCOL_REGISTRY 单一真相源），
 // 按 launchConnection 解析结果分派 UI 动作；blob 下载副作用在 launchConnection 内部（同 CSV 导出先例）。
-describe('ConnectionCard 一键直连 launch 分派（#46）', () => {
+describe('ConnectionCard 一键直连 launch 分派（#46）#58 后 RDP 获取 .rdp 走连接按钮 launch 路径', () => {
   beforeEach(() => {
     decryptMock.mockReset();
     decryptMock.mockResolvedValue({ password: 'S3cret!' });
     launchMock.mockReset();
-    Object.values(rdpMocks).forEach((m) => m.mockReset());
-    rdpMocks.isRdpConfigured.mockReturnValue(false);
   });
 
   it('url → window.open 端点返回的 URL（HTTPS）', async () => {

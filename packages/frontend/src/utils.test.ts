@@ -1,19 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { downloadBlob, formatTime, isRdpConfigured, markRdpConfigured } from './utils';
+import { describe, expect, it, vi } from 'vitest';
+import { downloadBlob, formatTime } from './utils';
 
-// v1 utils.ts RDP 系统等价迁移（T6）；key 逐字一致保证 v1 用户升级后配置保留
-describe('RDP utils（T6）', () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
-  it('markRdpConfigured 写入 rh_rdp_configured=true，isRdpConfigured 读回', () => {
-    expect(isRdpConfigured()).toBe(false);
-    markRdpConfigured();
-    expect(localStorage.getItem('rh_rdp_configured')).toBe('true');
-    expect(isRdpConfigured()).toBe(true);
-  });
-});
+// 票 #58：RDP utils（isRdpConfigured/markRdpConfigured/downloadRdpFile/generateRdpRegistryFile）
+// 随 Zap 死链路砍除，用例同步删除。
 
 // formatTime（P0-9 从 AdminDashboardPage 提升）：MM-DD HH:mm 形状（toLocaleString 受运行时区影响，断形状不断具体值）
 describe('formatTime（票 #23）', () => {

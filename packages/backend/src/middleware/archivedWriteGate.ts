@@ -6,8 +6,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { prisma } from '../utils/prisma.js';
 import { createAppError, type AppError } from '../utils/appError.js';
-import { maskIp } from './audit.js';
-import { logger } from '../utils/logger.js';
 
 /** 拒绝响应与审计行的原因对位信息（AppError details → 响应 error.details；审计行 reason=CONN_007） */
 function archivedReject(projectId: string): AppError {
@@ -45,12 +43,14 @@ export type ArchivedGateOp = 'create' | 'update' | 'delete' | 'clone';
  * - delete / clone：连接所属项目 archived → 拒。
  *
  * 审计留痕（import 403 留痕先例的意图复用）：被拒写操作落 failure 审计行（reason=CONN_007）。
- * create/update/delete 三 op 依赖前置 auditMiddleware 的 res.json patch 捕获错误 envelope 落行
- * （create 拒绝行 resourceId=null；id 路由取 params.id）——**integration 实证三 op 拒绝行均落**。
- * **clone 例外（实测分裂，根因挂 OQ）**：同构路由同构 gate，clone 409 的 patch 通道实测不落行
- * （无 logger error、201 成功路径落行正常、create 裸 POST 409 落行正常）——clone 分支抛错前
- * **程序化补行**（await 落行再 throw，形状与 patch 行逐字段对齐，waitForAudit 断言同构可锁）；
- * 失败仅 logger.error 不传播（主 409 响应不受影响）。
+ * 四 op 全走前置 auditMiddleware 的 res.json patch 捕获错误 envelope 落行（create 拒绝行
+ * resourceId=null——连接实体尚不存在；id 路由取 params.id 挂载时点快照）。
+ * #63 根因定案（批 17）：批 13b 观察的「clone 409 patch 通道不落行」系**假阴性**——行一直有落，
+ * 但 Express 5（pillarjs/router）错误流经 next(err) 离开子 router 时 unmount restore 清空
+ * req.params/req.baseUrl（实测 clone 409 时 params={}，201 时完整），patch 行 resourceId 兜底
+ * （params.id 活读）落空=null，按 resourceId 查询查不到即误判不落；update/delete 有 before 快照
+ * （before.id 优先）不经过该兜底故「正常」。修复=auditMiddleware 挂载时点快照 paramsId（通用，
+ * 覆盖所有 POST 子路径拒绝），本文件 clone 分支程序化补行退役（原为绕行方案 commit 1564e7a）。
  */
 export function archivedProjectWriteGate(op: ArchivedGateOp): RequestHandler {
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
@@ -85,29 +85,7 @@ export function archivedProjectWriteGate(op: ArchivedGateOp): RequestHandler {
         return;
       }
       if (conn.status === 'archived') {
-        // clone 分支程序化留痕（patch 通道对 clone 409 实测不落行，见头部注释）；
-        // update/delete 经 patch 通道已实证落行，程序化会双写，故仅 clone 补行
-        if (op === 'clone') {
-          try {
-            await prisma.auditLog.create({
-              data: {
-                userId: req.user?.id ?? null,
-                action: 'CONNECTION_CREATE', // 路由注解口径（枚举无 CLONE）
-                resource: 'connection',
-                resourceId: paramId,
-                result: 'failure',
-                detail: JSON.stringify({ reason: 'CONN_007' }),
-                ip: maskIp(req.ip),
-                userAgent: (typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined)?.slice(0, 500) ?? null,
-              },
-            });
-          } catch (auditErr) {
-            logger.error('归档门 clone 拒绝审计落库失败（不传播，主 409 响应不受影响）', {
-              action: 'CONNECTION_CREATE',
-              error: auditErr instanceof Error ? auditErr.message : String(auditErr),
-            });
-          }
-        }
+        // 四 op 同构拒绝（#63：留痕统一走 auditMiddleware patch 通道，程序化补行已退役）
         throw archivedReject(conn.projectId);
       }
 

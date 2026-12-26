@@ -92,8 +92,10 @@ const ProjectModal: React.FC<ProjectModalProps> = ({ isOpen, onClose, onSave, ed
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
           <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-300">项目名称 <span className="text-rose-400">*</span></label>
+            <label htmlFor="project-name" className="text-sm font-medium text-slate-300">项目名称 <span className="text-rose-400">*</span></label>
             <input
+              id="project-name"
+              name="name"
               type="text"
               autoFocus
               value={name}
@@ -111,6 +113,8 @@ const ProjectModal: React.FC<ProjectModalProps> = ({ isOpen, onClose, onSave, ed
                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
                  <input
                     type="text"
+                    name="icon-search"
+                    aria-label="搜索图标"
                     value={iconSearch}
                     onChange={(e) => setIconSearch(e.target.value)}
                     disabled={isSaving}
@@ -141,8 +145,10 @@ const ProjectModal: React.FC<ProjectModalProps> = ({ isOpen, onClose, onSave, ed
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-300">描述 (可选)</label>
+            <label htmlFor="project-description" className="text-sm font-medium text-slate-300">描述 (可选)</label>
             <textarea
+              id="project-description"
+              name="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               disabled={isSaving}

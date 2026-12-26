@@ -1,20 +1,9 @@
-// v1 RemoteHub/utils.ts 的 RDP 系统四函数等价迁移（T6，spec story 8a）。
-// 参数类型从 v1 RemoteConnection 改为 v2 ConnectionListItem 的字段子集。
-import type { ApiErrorResponse, ConnectionListItem } from '@remotehub/shared';
+// 票 #58：v1 迁移的 RDP 本地四函数（isRdpConfigured/markRdpConfigured/downloadRdpFile/
+// generateRdpRegistryFile）随 Zap「配置直连」死链路砍除；downloadBlob 保留（CSV 导出/
+// launch rdp_file/备份下载共用）。
+import type { ApiErrorResponse } from '@remotehub/shared';
 
-// key 逐字照 v1：v1 用户升级 v2 后一键直连配置保留
-const RDP_CONFIG_KEY = 'rh_rdp_configured';
-
-export const isRdpConfigured = (): boolean => localStorage.getItem(RDP_CONFIG_KEY) === 'true';
-
-export const markRdpConfigured = () => localStorage.setItem(RDP_CONFIG_KEY, 'true');
-
-export const downloadRdpFile = (connection: Pick<ConnectionListItem, 'name' | 'host' | 'port' | 'username'>) => {
-  const content = `full address:s:${connection.host}:${connection.port || 3389}\nusername:s:${connection.username || ''}\nprompt for credentials:i:1`;
-  downloadBlob(new Blob([content], { type: 'application/x-rdp' }), `${connection.name}.rdp`);
-};
-
-/** 浏览器保存 blob（rdp/csv 共用）：a[download] 触发后回收 objectURL */
+/** 浏览器保存 blob（csv/rdp_file/备份共用）：a[download] 触发后回收 objectURL */
 export const downloadBlob = (blob: Blob, filename: string): void => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -22,16 +11,6 @@ export const downloadBlob = (blob: Blob, filename: string): void => {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
-};;
-
-export const generateRdpRegistryFile = () => {
-  const regContent = `Windows Registry Editor Version 5.00\n\n[HKEY_CLASSES_ROOT\\rh-rdp]\n@="URL:RemoteHub RDP Protocol"\n"URL Protocol"=""\n\n[HKEY_CLASSES_ROOT\\rh-rdp\\shell\\open\\command]\n@="cmd /V:ON /C \\"set url=%1 & set url=!url:rh-rdp://=! & set url=!url:rh-rdp:=! & set url=!url:/=! & start mstsc /v:!url!\\""`;
-  const blob = new Blob([regContent], { type: 'application/octet-stream' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `RemoteHub-OneClick-Install.reg`;
-  a.click();
 };
 
 /** 使用率色档：<75 绿 / ≥75 黄 / ≥90 红（admin 仪表盘进度条两档阈值） */

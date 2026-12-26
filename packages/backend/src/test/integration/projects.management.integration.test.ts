@@ -338,7 +338,9 @@ describe('POST /projects/:id/transfer-ownership 转让', () => {
 
   it('审计：PROJECT_TRANSFER 行 detail.after 含 fromUserId/toUserId', async () => {
     const logs = await b.prisma.auditLog.findMany({
-      where: { action: 'PROJECT_TRANSFER', resource: 'project', resourceId: srcProjId, userId: adminId },
+      // result=success 过滤（#63 修复后 POST 子路径拒绝行 resourceId=paramsId 不再落 null：
+      // 本 describe 的 3 个 admin 422/409 拒绝用例的 failure 行同 where 可见,须排除）
+      where: { action: 'PROJECT_TRANSFER', resource: 'project', resourceId: srcProjId, userId: adminId, result: 'success' },
     });
     expect(logs.length).toBe(1); // 仅 admin 直通用例一行（收尾转回的操作人是 viewer）
     const detail = JSON.parse(logs[0]!.detail ?? '{}') as { after?: Record<string, unknown> };

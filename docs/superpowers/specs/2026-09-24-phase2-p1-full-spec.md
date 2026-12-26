@@ -92,7 +92,7 @@ P0 交付审计/监控/安全三模块后，系统仍存三类缺口：
 - `VACUUM INTO` 走 **`$executeRaw` 模板参数化**（libcheck-backup.md 实测：文件名是标量表达式**可绑定参数**，Prisma 6.19.3 + better-sqlite3@11.10.0（捆绑 SQLite 3.49.2 ≥ 3.27 达标）三链路验证通过——零 SQL 注入面，文件系统层校验仍需）；**目标已存在时报错**——写临时名成功后 rename，防中断损坏留半档；**dev 路径必须过 `resolveSqliteUrl` 锚定**（否则备到空库，证据 #4）。**测试红线：回归用例用相对 URL + 变 CWD 断言锚定分支**（setupTestDb 造绝对 URL 走不到该分支，集成挂上去只会空转绿；sqliteUrl.test.ts 已有底子）
 - 定时任务复用 **node-cron@3.0.3（项目已在）**，照 auditCleaner.ts:24-30 同款模式挂 02:00（.backup() 通道对比已核：Prisma adapter 下拿不到裸 Database 句柄，维持 VACUUM INTO 有据）
 - **compose 卷**：现状无 backup 卷（docker-compose.yml:37-38 已核），**新建顶层独立卷** `backup-data`（§7.6 的嵌套结构废弃，无旧卷迁移负担）；retention 清理保留 N 份
-- cron 02:00 定时（仅定时，见 W2-5 cleaner 裁决）+ admin 手动触发端点；备份完成/失败走通知管道；恢复流程 = 文档化 runbook（停栈 → 替换 db 文件 → 起栈），不做在线恢复
+- cron 02:00 定时（仅定时，见 W2-5 cleaner 裁决）+ admin 手动触发端点；备份完成/失败走通知管道；恢复流程 = 文档化 runbook（停栈 → 替换 db 文件 → 起栈），不做在线恢复；**替换后必清 WAL 残留**（runbook 第 3 步的 rm -f prod.db-wal prod.db-shm 不可省，批 14 演练实锤：停栈后卷内残留 -wal/-shm 与新库页结构不匹配 → database disk image is malformed，详见 docs/backup-restore-runbook.md）
 - /admin/backups 页（§19 预留第三页落位）：列表 + 手动触发 + 下载
 
 > **[2026-11-04 实装订正 #38 review]** 下载端点防遍历实装形态：白名单正则 + `path.resolve` 前缀校验 + **绝对路径 `res.download`（不带 root 选项）**。libcheck-backup.md §4 曾荐「root 选项防遍历」——实测绝对路径 + root 组合会被 send 库把绝对路径当相对路径与 root 再拼接，产出坏路径恒 500；root 仅适用于相对路径场景，绝对路径场景必须省略。原文见 research/2026-09-24-p1-libcheck-backup.md §4（已同步加订正标注）。

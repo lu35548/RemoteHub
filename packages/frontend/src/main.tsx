@@ -12,6 +12,7 @@ import AdminDashboardPage from './components/AdminDashboardPage.js';
 import AuditLogsPage from './components/AuditLogsPage.js';
 import BackupsPage from './components/BackupsPage.js';
 import AdminProjectsPage from './pages/AdminProjectsPage.js';
+import NotFoundPage from './pages/NotFoundPage.js';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -56,6 +57,8 @@ async function bootstrap() {
     { path: '/admin/backups', loader: requireAuth, element: <BackupsPage /> },
     // 项目管理（批 13b C1）：两段式同三 admin 页——loader 只验登录，admin 在页面内校验
     { path: '/admin/projects', loader: requireAuth, element: <AdminProjectsPage /> },
+    // 自定义 404（票 #61）：catch-all 兜底,替代 React Router 框架默认英文文案
+    { path: '*', element: <NotFoundPage /> },
   ]);
 
   const root = document.getElementById('root')!;

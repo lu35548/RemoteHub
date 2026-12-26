@@ -1,7 +1,8 @@
 // 票 #51:Swagger 文档测试(unit——swagger 端点自身不碰库,server.ts 的 NODE_ENV=test guard
 // 保证 import 不触发 bootstrap/seed/cleaner,先例与 probeRoutes.test.ts 同源纪律)。
 // 对账口径:路由表 64 个操作(multiline grep 盘点,含跨行定义端点;批 16 #57 +4:
-// Auth mfa enable-setup/enable-confirm/disable + Monitoring admin mfa-reset)——精确相等,不是 ≥。
+// Auth mfa enable-setup/enable-confirm/disable + Monitoring admin mfa-reset;#67 砍挑战流
+// setup/confirm -2)——精确相等,不是 ≥。
 import '../test/helpers/env.js'; // 环境前置:必须第一个 import(拉起 server.ts→config/env.ts 的 requireEnv 快照)
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +31,7 @@ interface OpenApiSpec {
 const EXPECTED_OPERATIONS_BY_TAG: Record<string, number> = {
   Probe: 2, // GET /healthz + /readyz(挂 app 根)
   Health: 1, // GET /api/v1/health
-  Auth: 17, // 含 forgot/reset-password(跨行定义)与 mfa 挑战三端点 + 批16 自助三端点
+  Auth: 15, // 含 forgot/reset-password(跨行定义)、mfa/verify(挑战流 setup/confirm 已砍 #67)与批16 自助三端点
   Users: 5,
   Projects: 12, // 含 batch-archive/batch-restore(批 13b-A3)与归档四操作
   Members: 4, // 嵌套前缀 /api/v1/projects/{id}/members
@@ -41,7 +42,7 @@ const EXPECTED_OPERATIONS_BY_TAG: Record<string, number> = {
   Admin: 2, // /export + /import(422 VAL_001 / 413 SYS_003)
   Notifications: 3, // #54 read-all
 };
-const EXPECTED_TOTAL_OPERATIONS = Object.values(EXPECTED_OPERATIONS_BY_TAG).reduce((a, b) => a + b, 0); // = 66(批16 +4:mfa enable-setup/enable-confirm/disable + admin mfa-reset)
+const EXPECTED_TOTAL_OPERATIONS = Object.values(EXPECTED_OPERATIONS_BY_TAG).reduce((a, b) => a + b, 0); // = 64(批16 +4 后 #67 砍挑战流 setup/confirm -2)
 
 async function fetchSpec(): Promise<OpenApiSpec> {
   const res = await request(app).get('/api-docs/swagger.json');
@@ -110,9 +111,9 @@ describe('Swagger /api-docs(票 #51,非生产环境挂载)', () => {
     expect(paths['/api/v1/audit-logs/export']?.get).toBeDefined();
     expect(paths['/api/v1/admin/users/{id}/reset-link']?.post).toBeDefined();
     expect(paths['/api/v1/admin/backups/{filename}/download']?.get).toBeDefined();
-    // 认证核心 + MFA 挑战三端点 + 批16 自助三端点 + admin mfa-reset
+    // 认证核心 + mfa/verify(挑战流 setup/confirm 已砍 #67)+ 批16 自助三端点 + admin mfa-reset
     expect(paths['/api/v1/auth/login']?.post).toBeDefined();
-    expect(paths['/api/v1/auth/mfa/setup']?.post).toBeDefined();
+    expect(paths['/api/v1/auth/mfa/verify']?.post).toBeDefined();
     expect(paths['/api/v1/auth/mfa/enable-setup']?.post).toBeDefined();
     expect(paths['/api/v1/auth/mfa/enable-confirm']?.post).toBeDefined();
     expect(paths['/api/v1/auth/mfa/disable']?.post).toBeDefined();

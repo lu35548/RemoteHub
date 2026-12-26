@@ -180,6 +180,13 @@ describe('App 冒烟（T4）', () => {
     // 票 #37：顶栏通知铃铛在已认证布局挂载
     expect(screen.getByRole('button', { name: '通知' })).toBeInTheDocument();
   });
+
+  it('a11y（#55）：工作台搜索框 id/name/aria-label 齐全（form field console issue 归零）', () => {
+    renderApp();
+    const search = screen.getByLabelText('搜索资源');
+    expect(search).toHaveAttribute('id', 'workbench-search');
+    expect(search).toHaveAttribute('name', 'search');
+  });
 });
 
 describe('连接卡片区接线（T5）', () => {

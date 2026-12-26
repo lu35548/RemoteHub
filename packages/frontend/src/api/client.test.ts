@@ -3,15 +3,15 @@
 // F4① mfaRequest Authorization 注入挑战 token（非全局 access token）
 // F4② mfaRequest 401 直抛 ApiErrorResponse、不触发 /auth/refresh
 // F4③ useLogin mfaPending 分支不 setAccessToken（spec L138「单密码拿不到 access token」前端半边）
-// F1  useMfaSetup 幂等性：窗口回焦不重取（stateless POST，重取即静默换 secret）
+// F1  useMfaSetup 幂等性用例随 hook 砍除（#67fe）
 // 测试策略：client/queries 走真身，全局 fetch stub 按 client.ts 真实运行时形状造（res.status/ok/json）。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
-import { API_BASE, mfaRequest, setAccessToken, getAccessToken } from './client';
+import { API_BASE, mfaRequest, setAccessToken, getAccessToken, refreshAccessToken } from './client';
 import { setMfaPending } from './mfaPending';
-import { useLogin, useMfaSetup } from './queries';
+import { useLogin } from './queries';
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -108,31 +108,47 @@ describe('useLogin access token 门禁（spec L138 前端半边，review F4）',
   });
 });
 
-describe('useMfaSetup 幂等性（review F1：stateless POST 三闸全关）', () => {
-  it('窗口回焦（visibilitychange）→ 不重新 POST /auth/mfa/setup', async () => {
-    setMfaPending({ mfaPending: true, mfaStage: 'setup', mfaToken: 'mt' });
+// ── #62 refresh 首访静默/过期态行为不变 ──
+// 首访（无 token 无提示位）跳过注定 401 的 refresh 请求 → 浏览器网络层 console 零噪音;
+// 有 token（过期态）或有提示位（刷新页恢复）照常请求,真过期登出流程不变
+describe('#62 refreshAccessToken 首访门控', () => {
+  const HINT_KEY = 'rh_session_hint';
+
+  it('首访态（无 token 无提示位）→ 不发请求直接返回 null（console 静默）', async () => {
+    localStorage.removeItem(HINT_KEY);
+    setAccessToken(null);
+
+    const result = await refreshAccessToken();
+
+    expect(result).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('过期态（有 token）→ 照常发 refresh,401 → 清 token（登出流程不变）', async () => {
+    setAccessToken('expired-token');
+    fetchMock.mockResolvedValue(jsonResponse({ success: false, error: { code: 'AUTH_003', message: '会话已过期' } }, 401));
+
+    const result = await refreshAccessToken();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${API_BASE}/auth/refresh`);
+    expect(result).toBeNull();
+    expect(getAccessToken()).toBeNull();
+    // 刷新失败清提示位:后续访问不再发起注定失败的请求
+    expect(localStorage.getItem(HINT_KEY)).toBeNull();
+  });
+
+  it('刷新页恢复态（无 token 有提示位）→ 照常发 refresh,成功恢复 token', async () => {
+    localStorage.setItem(HINT_KEY, '1');
     fetchMock.mockResolvedValue(
-      jsonResponse({
-        success: true,
-        data: { secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/RemoteHub:mfauser' },
-      }),
+      jsonResponse({ success: true, data: { accessToken: 'restored-token' } }),
     );
 
-    const { result } = renderHook(() => useMfaSetup(true), { wrapper: queryWrapper() });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const result = await refreshAccessToken();
 
-    // react-query focusManager 监听 window 的 visibilitychange；jsdom visibilityState 恒 visible
-    await act(async () => {
-      window.dispatchEvent(new Event('visibilitychange'));
-    });
-    // 再让一拍：若重取被触发，这里必然浮出第二次 fetch
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
-
-    // 修复前 refetchOnWindowFocus 默认 true → 计数为 2（secret 被静默换掉）；
-    // 修复后（refetchOnWindowFocus/reconnect false + staleTime Infinity）恒为 1
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result).toBe('restored-token');
+    expect(getAccessToken()).toBe('restored-token');
+    expect(localStorage.getItem(HINT_KEY)).toBe('1');
   });
 });

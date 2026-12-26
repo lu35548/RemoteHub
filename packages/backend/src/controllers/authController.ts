@@ -187,34 +187,9 @@ export async function resetPassword(req: Request, res: Response, next: NextFunct
   } catch (err) { next(err); }
 }
 
-// ─── 2FA（票 #30，mfaAuthMiddleware 守卫：aud:'mfa' 专用 token，与 access 互斥）───
-
-/** POST /auth/mfa/setup：发 secret + otpauth:// URI（stateless，confirm 校验通过才落库） */
-export async function mfaSetup(req: Request, res: Response, next: NextFunction) {
-  try {
-    const data = await twoFactorService.generateMfaSetup(req.user.id);
-    res.json({ success: true, data });
-  } catch (err) { next(err); }
-}
-
-/** POST /auth/mfa/confirm：校验一次 TOTP → secret 密文落库 + 恢复码一次性返回 */
-export async function mfaConfirm(req: Request, res: Response, next: NextFunction) {
-  try {
-    const { secret, token } = req.body as { secret?: unknown; token?: unknown };
-    const missing: Array<{ field: string; message: string }> = [];
-    if (typeof secret !== 'string' || secret === '') {
-      missing.push({ field: 'secret', message: 'secret 不能为空' });
-    }
-    if (typeof token !== 'string' || token === '') {
-      missing.push({ field: 'token', message: '验证码不能为空' });
-    }
-    if (missing.length > 0 || typeof secret !== 'string' || typeof token !== 'string') {
-      throw createAppError('VAL_001', missing);
-    }
-    const data = await twoFactorService.confirmMfaSetup(req.user.id, secret, token);
-    res.json({ success: true, data });
-  } catch (err) { next(err); }
-}
+// ─── 2FA verify（票 #30，mfaAuthMiddleware 守卫：aud:'mfa' 专用 token，与 access 互斥）───
+// #67：挑战流 setup/confirm 已砍（批 16 后遗留态无制造通道，存量走 admin mfa-reset）；
+// 绑定需求走自助流 mfaEnableSetup/mfaEnableConfirm（本文件下方，复用同款 service 函数）。
 
 /** POST /auth/mfa/verify：TOTP 或恢复码 → 换正式 access token + 建 session。
  * 验证码错误走 400 MFA_001（业务校验失败 ≠ 认证失败，RESET_001/AUTH_006 同款教训）；

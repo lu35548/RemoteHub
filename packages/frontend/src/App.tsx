@@ -521,7 +521,10 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
             <div className="relative group hidden md:block">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 w-4 h-4 group-focus-within:text-blue-400 transition-colors" />
               <input
+                id="workbench-search"
+                name="search"
                 type="text"
+                aria-label="搜索资源"
                 placeholder="搜索名称, 主机, 用户名..."
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
