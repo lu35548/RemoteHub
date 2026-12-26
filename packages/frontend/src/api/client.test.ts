@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
-import { API_BASE, mfaRequest, setAccessToken, getAccessToken } from './client';
+import { API_BASE, mfaRequest, setAccessToken, getAccessToken, refreshAccessToken } from './client';
 import { setMfaPending } from './mfaPending';
 import { useLogin } from './queries';
 
@@ -105,5 +105,50 @@ describe('useLogin access token 门禁（spec L138 前端半边，review F4）',
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(getAccessToken()).toBe('at-123');
+  });
+});
+
+// ── #62 refresh 首访静默/过期态行为不变 ──
+// 首访（无 token 无提示位）跳过注定 401 的 refresh 请求 → 浏览器网络层 console 零噪音;
+// 有 token（过期态）或有提示位（刷新页恢复）照常请求,真过期登出流程不变
+describe('#62 refreshAccessToken 首访门控', () => {
+  const HINT_KEY = 'rh_session_hint';
+
+  it('首访态（无 token 无提示位）→ 不发请求直接返回 null（console 静默）', async () => {
+    localStorage.removeItem(HINT_KEY);
+    setAccessToken(null);
+
+    const result = await refreshAccessToken();
+
+    expect(result).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('过期态（有 token）→ 照常发 refresh,401 → 清 token（登出流程不变）', async () => {
+    setAccessToken('expired-token');
+    fetchMock.mockResolvedValue(jsonResponse({ success: false, error: { code: 'AUTH_003', message: '会话已过期' } }, 401));
+
+    const result = await refreshAccessToken();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${API_BASE}/auth/refresh`);
+    expect(result).toBeNull();
+    expect(getAccessToken()).toBeNull();
+    // 刷新失败清提示位:后续访问不再发起注定失败的请求
+    expect(localStorage.getItem(HINT_KEY)).toBeNull();
+  });
+
+  it('刷新页恢复态（无 token 有提示位）→ 照常发 refresh,成功恢复 token', async () => {
+    localStorage.setItem(HINT_KEY, '1');
+    fetchMock.mockResolvedValue(
+      jsonResponse({ success: true, data: { accessToken: 'restored-token' } }),
+    );
+
+    const result = await refreshAccessToken();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result).toBe('restored-token');
+    expect(getAccessToken()).toBe('restored-token');
+    expect(localStorage.getItem(HINT_KEY)).toBe('1');
   });
 });

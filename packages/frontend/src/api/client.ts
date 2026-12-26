@@ -13,8 +13,21 @@ const NO_REFRESH_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout', '/auth
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
 
+// #62 会话提示位：httpOnly refresh cookie 前端不可读，localStorage 记「曾持有会话」。
+// 首访（无内存 token 且无提示位）跳过 refresh——此时请求后端必回 401，浏览器网络层
+// console 噪音即批 14 挂账主因；有 token 或有提示位（页面刷新恢复会话）照常 refresh，
+// 真过期场景（有 token → 刷新 401 → 强制登出）行为不变。边界：localStorage 被单独清空
+// 而 cookie 存活时跳过 refresh，用户需重新登录（罕见，降级可接受）。
+const SESSION_HINT_KEY = 'rh_session_hint';
+
 export function setAccessToken(token: string | null) {
   accessToken = token;
+  // 提示位随 token 生命周期：登录/刷新成功置位；登出/刷新失败/强制登出清除
+  if (token) {
+    localStorage.setItem(SESSION_HINT_KEY, '1');
+  } else {
+    localStorage.removeItem(SESSION_HINT_KEY);
+  }
 }
 
 export function getAccessToken() {
@@ -23,6 +36,8 @@ export function getAccessToken() {
 
 // 导出供 main.tsx bootstrap 复用（避免与此处重复实现 refresh fetch）
 export async function refreshAccessToken(): Promise<string | null> {
+  // #62 首访门控：从未登录过（无 token 无提示位）→ 跳过注定 401 的请求，console 静默
+  if (!accessToken && !localStorage.getItem(SESSION_HINT_KEY)) return null;
   try {
     const res = await fetch('/api/v1/auth/refresh', {
       method: 'POST',
