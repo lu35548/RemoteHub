@@ -12,21 +12,22 @@ git --version   # 无则 apt install git
 # 防火墙放行 8443(或你在 .env 自定义的 HTTPS_PORT;云服务器还需控制台安全组放行)
 ```
 
-## 2. 获取代码 + 配置 .env
+## 2. 获取代码(懒人档:不用配 .env)
 
 ```bash
 git clone https://github.com/lu35548/RemoteHub && cd RemoteHub
-cp packages/backend/.env.example .env
 ```
 
-编辑 `.env`(仓库根,compose `env_file: .env` 读它),**四个关键值**:
+**懒人档(推荐)**:什么都不配,直接跑 §3 的 `./scripts/deploy.sh`——脚本检测到无 `.env` 会自动生成全部密钥(JWT_SECRET/ENCRYPTION_KEY 随机,初始 admin 密码随机生成**打印在终端,请立即抄走**),`.env` 权限 600。
+
+**自定义档(可选)**:想自己定初始密码/端口时,参考 `packages/backend/.env.example` 在仓库根建 `.env`,四个关键值:
 
 | 变量 | 说明 |
 |---|---|
 | `JWT_SECRET` | ≥32 字符随机串(如 `openssl rand -hex 24`) |
 | `ENCRYPTION_KEY` | `openssl rand -base64 32` —— **一次性设定后永不可换**:连接密码密文与 key 同生命周期,换 key 全部密码不可解,备份恢复也要求同 key |
 | `ADMIN_PASSWORD` | 初始 admin 密码,首登后立即改 |
-| `FRONTEND_URL` | 留空(同源部署,admin 代重置链接走同源相对链接) |
+| `HTTPS_PORT` | 可选,默认 8443(端口冲突时改) |
 
 其余限流/过期参数默认值即合理;`NODE_ENV` 不用填——compose 已显式定死 `production`。
 
@@ -38,7 +39,7 @@ cp packages/backend/.env.example .env
 ./scripts/deploy.sh
 ```
 
-脚本自动:①certs/ 缺证书时生成自签(10 年,`REMOTEHUB_IP=x.x.x.x ./scripts/deploy.sh` 可把 IP 写进 SAN)→ ②校验 .env(拒绝示例值)→ ③`docker compose up -d --build` → ④循环探针 `https://127.0.0.1/api/v1/health` 直至就绪。
+脚本自动:①`.env` 缺失时生成全部密钥并打印初始 admin 密码 → ②certs/ 缺证书时生成自签(10 年,`REMOTEHUB_IP=x.x.x.x ./scripts/deploy.sh` 可把 IP 写进 SAN)→ ③已有 .env 则校验拒绝示例值 → ④`docker compose up -d --build` → ⑤循环探针 `https://127.0.0.1:<端口>/api/v1/health` 直至就绪。
 
 浏览器访问 **`https://<服务器IP>:8443/`**(改过 HTTPS_PORT 则用对应端口),自签告警点「高级→继续前往」即可(或导入 `certs/fullchain.pem` 到系统/浏览器受信任根,告警消除——企业内网分发场景推荐)。
 

@@ -15,15 +15,30 @@ if [ ! -f certs/fullchain.pem ] || [ ! -f certs/privkey.pem ]; then
   echo "[deploy] 提示:自签证书浏览器会告警,首次访问「高级→继续前往」;或导入 certs/fullchain.pem 到系统受信任根消除告警"
 fi
 
-# ─── 2. .env 校验(挡住示例值直接上生产) ───
+# ─── 2. .env:缺失则自动生成(懒人模式);已有则校验示例值 ───
 if [ ! -f .env ]; then
-  echo "[deploy] 缺 .env —— 参考packages/backend/.env.example 在仓库根创建,四个关键值见 docs/deploy.md"; exit 1
+  echo "[deploy] 未检测到 .env —— 自动生成全部密钥(懒人模式)"
+  JWT=$(openssl rand -hex 32)
+  EK=$(openssl rand -base64 32)
+  AP=$(openssl rand -hex 16)
+  cat > .env << ENVEOF
+DATABASE_URL="file:./dev.db"
+JWT_SECRET=$JWT
+ENCRYPTION_KEY=$EK
+ADMIN_PASSWORD=$AP
+ENVEOF
+  chmod 600 .env
+  echo "=========================================================="
+  echo "[deploy] 初始 admin 密码(已写入 .env,请立即抄走):"
+  echo "    admin / $AP"
+  echo "    登录后请立即修改密码并建议开启两步验证"
+  echo "=========================================================="
 fi
 if grep -q "^JWT_SECRET=change-me" .env; then echo "[deploy] 拒绝:JWT_SECRET 仍是示例值"; exit 1; fi
 if grep -q "^ENCRYPTION_KEY=<" .env; then echo "[deploy] 拒绝:ENCRYPTION_KEY 未生成(openssl rand -base64 32)"; exit 1; fi
 
 # 宿主映射端口(.env 的 HTTPS_PORT,默认 8443——偏僻端口,服务器 80/443 常被其他服务占用)
-HP=$(grep -E '^HTTPS_PORT=' .env | head -1 | cut -d= -f2 | tr -d '[:space:]')
+HP=$(grep -E '^HTTPS_PORT=' .env | head -1 | cut -d= -f2 | tr -d '[:space:]' || true)
 HP=${HP:-8443}
 
 # ─── 3. 起栈(重建镜像;nginx.conf/certs 变更随重建生效) ───
