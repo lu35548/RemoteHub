@@ -2,9 +2,9 @@
 
 ## 活跃 Open Questions
 
-- [ ] **挑战流 setup/confirm 端点存续**(批 16 be 线移交):批 16 后 API 面已无「enabled=true+secret=null」制造通道(PATCH 废弃+自助流原子置位),该态只剩历史遗留数据;挑战流三端点(登录二段 setup/confirm/verify)中 setup/confirm 是否砍除(FE mfaStage='setup' 分支同步)待裁决。verify 必须保留(登录二段)。详见批 16 be 线 section OQ。
-- [ ] **恢复码事务外占用**(批 16 code-review F2,pre_existing):verifySecondFactor 的恢复码 CAS 占用在收尾事务之外,DB 抖动时码已烧而登录/解绑未发生(逐枚耗尽面);main 旧代码同款,批 16 事务扩为 3 条插入略放大失败面。修法候选:占用挪进收尾事务或失败回滚占用。动事务语义需谨慎,独立小票候选。
-- [ ] **mfa 并发竞态细化**(批 16 finderD#2,与上条同域合并小票候选):adminDisableMfa 事务内 user.update 无条件写,与用户 enable-confirm 的 CAS 并发时(admin 在 confirm commit 后落锤)会把刚写入的 secret 抹回 null+删光恢复码,confirm 侧已返回 200——两端各拿矛盾结果。窗口极窄(admin 精确时机)且 admin 可重试,不阻塞。修法候选:事务内条件写(updateMany where 期望态+count 检查)+冲突显式返回。
+- [x] **挑战流 setup/confirm 端点存续**(批 16 be 线移交)——✅ **用户拍板砍除**(2026-12-26 OQ 裁决):批 16 后该态无制造通道,dev 库遗留仅 b-user-094(批 11 造数);立项 **#67**(批 17 第 7 票,砍 setup/confirm+FE mfaStage='setup' 分支+b-user-094 三件套清);verify 保留不动。
+- [x] **恢复码事务外占用**(批 16 code-review F2,pre_existing)——✅ **合并开票挂 backlog**(2026-12-26 OQ 裁决,与下条同域):立项 **#68**(needs-triage),不进批 17(动事务语义需谨慎,批 17 清尾不稀释);低优先级,生产实测逐枚耗现再升级。
+- [x] **mfa 并发竞态细化**(批 16 finderD#2)——✅ **并入 #68**(2026-12-26 OQ 裁决):adminDisableMfa 无条件写 vs enable-confirm CAS 并发,窗口极窄可重试;修法候选事务内条件写+冲突显式返回,票面在案。
 
 - [x] **#53 验收发现①:mfa 解绑(disable)端点缺失**(批 14 路径 2 实测)——✅ 立项 #57(2026-12-01 批 15,与发现②合并一张 P2 票,disable 需 TOTP/恢复码再验证+全 session 撤销语义)。
 - [x] **#53 验收发现②:mfa 启用开关无应用内入口**(批 14 路径 2 实测)——✅ 立项 #57(2026-12-01 批 15,与发现①合并一张 P2 票)。
@@ -1575,4 +1575,8 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 九门全过:shared 59 EXIT=0×3 / backend lint+tsc EXIT=0 / backend test 839(三验+四验连绿 EXIT=0) / frontend 373 EXIT=0×3。**基线 809/59/355 只增不减达标,与 lead 终值一致。**
 
 ### Open questions
-- (无新增——顶部 OQ 3 条维持待用户裁决,不阻塞关票)
+- (无新增——顶部 OQ 3 条已于同日裁决勾销,见下)
+
+### OQ 裁决(2026-12-26,验收后用户拍板)
+- **挑战流 setup/confirm → 砍除**:立项 #67(批 17 第 7 票,ready-for-agent);砍除面含 FE mfaStage='setup' 分支+b-user-094 遗留数据清(dev 库实测唯一遗留,批 11 造数账号);verify 保留。裁决依据:该态已无制造通道,真有遗留用户走 mfa-reset 官方逃生通道(批 16 验收过)。
+- **恢复码事务外占用 + mfa 并发竞态 → 合并开票挂 backlog**:立项 #68(needs-triage)。裁决依据:同域均动事务语义,窗口极窄均有恢复路径,批 17 已有 6 张清尾票不稀释;生产实测逐枚耗尽再升级优先级。
