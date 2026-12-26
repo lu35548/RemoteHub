@@ -20,7 +20,7 @@ export type MemberRole = typeof MEMBER_ROLES[number];
 export const AUDIT_ACTIONS = [
   'AUTH_LOGIN', 'AUTH_LOGOUT', 'AUTH_PASSWORD_CHANGE', 'AUTH_PROFILE_UPDATE',
   'AUTH_PASSWORD_RESET_REQUEST', 'AUTH_PASSWORD_RESET',
-  // #59 批16：mfa 生命周期审计（2FA 爆破可见性）。二段成功=AUD_LOGIN(实名)与 MFA_VERIFY_SUCCESS 同事务双行
+  // #59 批16：mfa 生命周期审计（2FA 爆破可见性）。二段成功=AUTH_LOGIN(实名)与 MFA_VERIFY_SUCCESS 同事务双行
   // （一行登录语义保趋势口径、一行校验语义供安全消费）；mfaPending 第一段不再落 AUTH_LOGIN（原为无 session 的伪装 success）
   'MFA_ENABLE', 'MFA_DISABLE', 'MFA_ADMIN_DISABLE',
   'MFA_VERIFY_SUCCESS', 'MFA_VERIFY_FAILURE', 'MFA_RECOVERY_CODE_USED',
