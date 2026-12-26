@@ -18,6 +18,12 @@ export interface AuditConfig {
   action: AuditAction;
   resource: AuditResource;
   getResourceId?: (req: Request) => string | undefined;
+  /**
+   * #59：按响应体跳过落行（login 挂载点用——mfaPending 挑战响应是「无 session 的伪装
+   * AUTH_LOGIN success」，不再落行；登录成功语义移到二段成功时点，由 twoFactorService
+   * 同事务双行落 AUTH_LOGIN + MFA_VERIFY_SUCCESS）。
+   */
+  skip?: (envelope: unknown) => boolean;
 }
 
 type BeforeModel = 'user' | 'project' | 'connection' | 'projectMember';
@@ -136,7 +142,10 @@ export function auditMiddleware(config: AuditConfig): RequestHandler {
     let auditWritten = false;
     const writeOnce = (body: unknown) => {
       if (auditWritten) return;
+      // #59:skip 判定须在标记之前、命中即终结——res.json 透传 res.send 会二次触发 writeOnce,
+      // 第二次收到的可能是序列化后字符串/undefined(skip 无法再判),第一次 capture 是唯一权威
       auditWritten = true;
+      if (config.skip?.(body)) return;
       writeAuditLog(config, req, res, before, body);
     };
 

@@ -154,3 +154,58 @@ monitoringRoutes.post(
   roleMiddleware('admin'),
   userController.createResetLink,
 );
+// #57 D4（批 16）：MFA 专属 admin 代解绑端点，替代 PATCH twoFactorEnabled 废弃字段。
+// 挂载形态/中间件序循 reset-link 先例（auth → audit → role），事务三件套见 twoFactorService.adminDisableMfa。
+/**
+ * @swagger
+ * /api/v1/admin/users/{id}/mfa-reset:
+ *   post:
+ *     summary: admin 代解绑用户 2FA(替代 PATCH twoFactorEnabled 废弃字段)
+ *     description: 事务三件套（twoFactorEnabled=false + totpSecret=null + 恢复码全删）；不撤 session（现存会话无 mfa 语义，被解绑用户下次登录直接跳过二段）。落 MFA_ADMIN_DISABLE 审计。
+ *     tags: [Monitoring]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *         description: 目标用户 ID
+ *     responses:
+ *       200:
+ *         description: 解绑完成(返回目标用户摘要)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/SuccessResponse'
+ *                 - type: object
+ *                   properties:
+ *                     data:
+ *                       type: object
+ *                       properties:
+ *                         id: { type: string }
+ *                         username: { type: string }
+ *                         twoFactorEnabled: { type: boolean }
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       404:
+ *         description: 用户不存在(USER_002)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ */
+monitoringRoutes.post(
+  '/users/:id/mfa-reset',
+  authMiddleware,
+  auditMiddleware({
+    action: 'MFA_ADMIN_DISABLE',
+    resource: 'user',
+    getResourceId: (req) => (typeof req.params.id === 'string' ? req.params.id : undefined),
+  }),
+  roleMiddleware('admin'),
+  userController.adminMfaReset,
+);

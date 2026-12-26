@@ -1509,3 +1509,26 @@ commit `ccdb01f`（先于 cs 线落 queries.ts，useConnections 段零触碰）�
 - **focus trap 真机验收项**：jsdom 无 focusability 检查（invisible 按钮在真机 focus 语义/浏览器默认 Tab 序交互）——真机开抽屉 Tab 全程循环验证（批 10 移焦真机复验先例）。
 - **票面勘误**：B2 票面「底表固定 1,500」实为 **1,100**（App.tsx:61 `useProjects(1,100)`）；cs 线底表 100→500 决策落地时顺带订正。
 - **宿主 lint/tsc 残留**：queries.ts:289 useConnections 段 tag→tags 类型漂移 + queries.test.ts:479 同源——**cs 线所有权段**（shared tags 契约已由 be 线替换，前端消费侧适配归 cs），wb 未触碰。
+
+---
+
+## [2026-12-26] P2 批 16 be 线（#57 mfa 生命周期 + #59 审计契约,后端全链）✅
+
+commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend 全量 839/839（基线 809 +30）,tsc EXIT=0。
+
+### Design decisions
+- [2026-12-26] 决策:**auditMiddleware skip 命中即终结标记**（auditWritten 置位提前到 skip 判定前）。理由:res.json→res.send 双 patch 二次触发 writeOnce,第二跳收到的可能是 Express 序列化后的字符串/undefined（实测,mfaPending 挑战 login 落 detail:null 的伪装行）,skip 无法再判;第一次 capture 是唯一权威。备选:send patch 对 string 二次解析 envelope（为何没选:脆弱且重复判定）。
+- [2026-12-26] 决策:**MFA_* 手写审计行落 service 层**（twoFactorService 内 private helper,ipMonitor 先例）,verify 成功双行（AUTH_LOGIN+MFA_VERIFY_SUCCESS）进 session 同事务数组,失败行/恢复码行 fire-and-forget+.catch(logger.error)。maskIp 从 middleware/audit.ts 跨层 import（单向无循环）,保审计页 ip 掩码口径统一。
+- [2026-12-26] 决策:**disable 的 XOR 校验在 controller 层**（两字段都缺/都给均 422 VAL_001）。理由:verify 端点是「TOTP 优先恢复码兜底」优先级语义（既有单测锁定）,不破坏;disable 是高危操作显式单因子意图,契约字面「XOR」。
+- [2026-12-26] 决策:**loadGuardedUser 第三参 requireEnabled 默认 true**——挑战流既有调用点零变化,自助通道 controller 显式传 { requireEnabled: false }。confirmMfaSetup CAS data 同拍 twoFactorEnabled: true 统一置位（挑战流幂等）。
+- [2026-12-26] 决策:**admin mfa-reset 幂等 no-op**（未启用用户调用同清三件套,200 恒成功）。理由:三件套全部幂等操作,设计未要求未启用分支报错,最小实现。
+
+### Deviations
+- mfa.integration.test.ts 步骤 0 的 PATCH twoFactorEnabled=true 改为 **DB 直改制造遗留态**（enabled=true+secret=null）——PATCH 废弃后 API 面无法再制造该态,挑战流 setup/confirm 成为纯历史数据兼容路径（见 OQ）。
+
+### Tradeoffs
+- enable-confirm/disable 挂现有 mfaLimiter 实例（不新加 env 变量）,与挑战流共享 per-IP 配额——语义同为「mfa 流程防爆破」,批内无需新配置面。
+
+### Open questions（移交 lead）
+- **挑战流 setup/confirm 的存续**:批 16 后 API 面无「enabled=true+secret=null」制造通道（PATCH 废弃+自助流原子置位）,该态只剩批 16 前历史遗留数据。后续批次是否砍除挑战流 setup/confirm 端点（FE 同步）待裁决;登录 mfaStage='setup' 分支同理。
+- **fe 线联动**:PATCH 400 语义 + 新端点 4 个已就绪;UserManagementModal 开关迁移/UpdateUserInput 摘除归 fe 线（工作树已有 fe 改动,未核对本批端点形状是否一致）。

@@ -2,6 +2,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import * as userService from '../services/userService.js';
 import * as passwordResetService from '../services/passwordResetService.js';
+import * as twoFactorService from '../services/twoFactorService.js';
 import { createAppError } from '../utils/appError.js';
 import { qsParam } from '../utils/qs.js';
 
@@ -63,5 +64,15 @@ export async function createResetLink(req: Request, res: Response, next: NextFun
     // ip/UA 原样透传（截断归一收口 service，同 forgotPassword）
     const resetLink = await passwordResetService.createResetLink(id, req.ip, req.headers['user-agent']);
     res.json({ success: true, data: { resetLink } });
+  } catch (err) { next(err); }
+}
+
+/** POST /admin/users/:id/mfa-reset（#57 D4：MFA 专属 admin 代解绑端点，替代 PATCH twoFactorEnabled
+ * 废弃字段）：事务三件套（enabled=false + secret=null + 恢复码全删），**不撤 session**。 */
+export async function adminMfaReset(req: Request, res: Response, next: NextFunction) {
+  try {
+    const id = paramId(req, 'id');
+    const data = await twoFactorService.adminDisableMfa(id);
+    res.json({ success: true, data });
   } catch (err) { next(err); }
 }
