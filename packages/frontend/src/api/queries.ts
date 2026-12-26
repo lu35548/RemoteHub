@@ -83,9 +83,9 @@ export function useAdminResetLink() {
 }
 
 // ─── #57 mfa 生命周期：用户自助启用/解绑 + admin 代解绑（access token 通道，非 aud:'mfa' 挑战 token）───
-// disable 请求体（本地镜像 API 形状：totpCode/recoveryCode 二选一，合流后可迁 shared）
+// disable 请求体（本地镜像 API 形状：token/recoveryCode 二选一(后端 XOR 契约,都缺/都给 422),合流后可迁 shared）
 export interface MfaDisableRequest {
-  totpCode?: string;
+  token?: string;
   recoveryCode?: string;
 }
 
@@ -104,11 +104,12 @@ export function useMfaEnableSetup(enabled: boolean) {
   });
 }
 
-/** POST /auth/mfa/enable-confirm：校验一次 TOTP 即启用完成（置位在后端 confirm 事务内），恢复码一次性返回 */
+/** POST /auth/mfa/enable-confirm：校验一次 TOTP 即启用完成（置位在后端 confirm 事务内），恢复码一次性返回。
+ * body 复用 shared MfaConfirmRequest({secret, token})——secret 客户端暂存回传,对齐挑战页 confirm 形状(后端无状态) */
 export function useMfaEnableConfirm() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (data: { totpCode: string }) =>
+    mutationFn: (data: MfaConfirmRequest) =>
       api.post<MfaConfirmResponse>('/auth/mfa/enable-confirm', data),
     // 启用完成 → me 的 twoFactorEnabled 变化（账号管理弹窗状态/入口文案随之刷新）
     onSuccess: () => qc.invalidateQueries({ queryKey: ['auth', 'me'] }),

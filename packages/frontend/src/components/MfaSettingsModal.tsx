@@ -49,8 +49,14 @@ const MfaSettingsModal: React.FC<MfaSettingsModalProps> = ({ isOpen, onClose, tw
   const handleEnableConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    // enable-confirm 契约:secret 客户端暂存回传(对齐挑战页 confirmMfaSetup 形状,后端无状态)
+    const secret = setupQuery.data?.secret;
+    if (!secret) {
+      setError('绑定信息缺失，请重新打开弹窗');
+      return;
+    }
     try {
-      const { recoveryCodes: codes } = await enableConfirm.mutateAsync({ totpCode: confirmCode });
+      const { recoveryCodes: codes } = await enableConfirm.mutateAsync({ secret, token: confirmCode });
       setRecoveryCodes(codes);
       setPhase('codes');
     } catch (err) {
@@ -62,7 +68,7 @@ const MfaSettingsModal: React.FC<MfaSettingsModalProps> = ({ isOpen, onClose, tw
   const handleDisable = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const body = mode === 'totp' ? { totpCode: code } : { recoveryCode: code };
+    const body = mode === 'totp' ? { token: code } : { recoveryCode: code };
     try {
       await disableMutation.mutateAsync(body);
       // hook onSuccess 已清 token + 清缓存 + 跳 /login；toast 挂全局 UIProvider，跳转后仍可见

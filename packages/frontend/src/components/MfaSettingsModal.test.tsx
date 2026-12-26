@@ -90,7 +90,7 @@ describe('MfaSettingsModal（票 #57）', () => {
     expect(screen.getByRole('button', { name: '关闭' })).toBeInTheDocument();
   });
 
-  it('enable-confirm 契约({totpCode}) → 恢复码一次性展示（10 组）', async () => {
+  it('enable-confirm 契约({secret, token}) → 恢复码一次性展示（10 组）', async () => {
     state.setupData = SETUP_DATA;
     state.enableConfirm.mockResolvedValue({ recoveryCodes: CODES });
     renderModal();
@@ -98,7 +98,7 @@ describe('MfaSettingsModal（票 #57）', () => {
     fireEvent.change(screen.getByLabelText('验证码确认'), { target: { value: '654321' } });
     fireEvent.click(screen.getByRole('button', { name: '确认启用' }));
     await waitFor(() => {
-      expect(state.enableConfirm).toHaveBeenCalledWith({ totpCode: '654321' });
+      expect(state.enableConfirm).toHaveBeenCalledWith({ secret: 'JBSWY3DPEHPK3PXP', token: '654321' });
       expect(screen.getByText('请保存恢复码')).toBeInTheDocument();
     });
     for (const c of CODES) expect(screen.getByText(c)).toBeInTheDocument();
@@ -138,7 +138,7 @@ describe('MfaSettingsModal（票 #57）', () => {
     expect(screen.getByRole('button', { name: '确认关闭' })).toBeInTheDocument();
   });
 
-  it('停用流 TOTP 提交 → disable({totpCode}) → 「已在所有设备退出登录」toast', async () => {
+  it('停用流 TOTP 提交 → disable({token}) → 「已在所有设备退出登录」toast', async () => {
     state.disable.mockResolvedValue({});
     renderModal({ twoFactorEnabled: true });
     fireEvent.click(screen.getByRole('button', { name: '关闭两步验证' }));
@@ -146,7 +146,7 @@ describe('MfaSettingsModal（票 #57）', () => {
     fireEvent.change(screen.getByLabelText('动态验证码'), { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: '确认关闭' }));
     await waitFor(() => {
-      expect(state.disable).toHaveBeenCalledWith({ totpCode: '123456' });
+      expect(state.disable).toHaveBeenCalledWith({ token: '123456' });
       expect(screen.getByText('已在所有设备退出登录')).toBeInTheDocument();
     });
   });
