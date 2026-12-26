@@ -9,7 +9,7 @@
 # Linux + Docker Engine + Compose 插件(任一发行版;Debian/Ubuntu 例)
 curl -fsSL https://get.docker.com | sh
 git --version   # 无则 apt install git
-# 防火墙放行 80/443(云服务器还需控制台安全组放行)
+# 防火墙放行 8443(或你在 .env 自定义的 HTTPS_PORT;云服务器还需控制台安全组放行)
 ```
 
 ## 2. 获取代码 + 配置 .env
@@ -30,6 +30,8 @@ cp packages/backend/.env.example .env
 
 其余限流/过期参数默认值即合理;`NODE_ENV` 不用填——compose 已显式定死 `production`。
 
+**端口**:默认映射 `8443`(`.env` 加一行 `HTTPS_PORT=xxx` 可改,应对端口冲突;80/443 常被服务器上其他服务占用,故默认偏僻)。仅此一个对外端口,HTTP 形态不存在(refresh cookie `secure:true`,见 §8)。
+
 ## 3. 起栈(一条命令)
 
 ```bash
@@ -38,7 +40,7 @@ cp packages/backend/.env.example .env
 
 脚本自动:①certs/ 缺证书时生成自签(10 年,`REMOTEHUB_IP=x.x.x.x ./scripts/deploy.sh` 可把 IP 写进 SAN)→ ②校验 .env(拒绝示例值)→ ③`docker compose up -d --build` → ④循环探针 `https://127.0.0.1/api/v1/health` 直至就绪。
 
-浏览器访问 `https://<服务器IP>/`,自签告警点「高级→继续前往」即可(或导入 `certs/fullchain.pem` 到系统/浏览器受信任根,告警消除——企业内网分发场景推荐)。
+浏览器访问 **`https://<服务器IP>:8443/`**(改过 HTTPS_PORT 则用对应端口),自签告警点「高级→继续前往」即可(或导入 `certs/fullchain.pem` 到系统/浏览器受信任根,告警消除——企业内网分发场景推荐)。
 
 ## 4. 首次登录后
 
@@ -61,7 +63,7 @@ git pull → 重建镜像 → 发版即生效(nginx 对 index.html no-cache,前�
 
 ## 7. 将来切域名 + Let's Encrypt(可选路径)
 
-1. 域名 A 记录指向服务器 IP,防火墙放行 80(certbot HTTP-01 验证用)
+1. 域名 A 记录指向服务器 IP;certbot HTTP-01 验证需 80 端口——临时在 compose 给 frontend 加一行 `- "80:80"` 映射(验证完可撤;或用 DNS-01 验证免端口)
 2. certbot 拿证书:
    ```bash
    docker run --rm -p 80:80 -v "$PWD/certs:/etc/letsencrypt" certbot/certbot certonly --standalone -d <域名>

@@ -22,17 +22,21 @@ fi
 if grep -q "^JWT_SECRET=change-me" .env; then echo "[deploy] 拒绝:JWT_SECRET 仍是示例值"; exit 1; fi
 if grep -q "^ENCRYPTION_KEY=<" .env; then echo "[deploy] 拒绝:ENCRYPTION_KEY 未生成(openssl rand -base64 32)"; exit 1; fi
 
+# 宿主映射端口(.env 的 HTTPS_PORT,默认 8443——偏僻端口,服务器 80/443 常被其他服务占用)
+HP=$(grep -E '^HTTPS_PORT=' .env | head -1 | cut -d= -f2 | tr -d '[:space:]')
+HP=${HP:-8443}
+
 # ─── 3. 起栈(重建镜像;nginx.conf/certs 变更随重建生效) ───
 echo "[deploy] docker compose up -d --build"
 docker compose up -d --build
 
 # ─── 4. 探针(循环+退出条件,非死等) ───
-echo -n "[deploy] 探测 https://127.0.0.1/api/v1/health "
+echo -n "[deploy] 探测 https://127.0.0.1:${HP}/api/v1/health "
 for i in $(seq 1 30); do
-  if curl -sfk https://127.0.0.1/api/v1/health > /dev/null 2>&1; then
+  if curl -sfk "https://127.0.0.1:${HP}/api/v1/health" > /dev/null 2>&1; then
     echo "OK"
-    curl -sk "https://127.0.0.1/api/v1/health" | head -c 200; echo
-    echo "[deploy] 部署完成。浏览器访问 https://<服务器IP>/ (首次自签告警→「高级→继续前往」)"
+    curl -sk "https://127.0.0.1:${HP}/api/v1/health" | head -c 200; echo
+    echo "[deploy] 部署完成。浏览器访问 https://<服务器IP>:${HP}/ (首次自签告警→「高级→继续前往」)"
     exit 0
   fi
   echo -n "."

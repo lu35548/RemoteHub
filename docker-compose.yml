@@ -4,8 +4,9 @@ services:
       context: .
       dockerfile: docker/Dockerfile.frontend
     ports:
-      - "80:80"       # HTTP -> 301 到 HTTPS(nginx.conf 定死,无 http 形态)
-      - "443:443"     # TLS(自签证书 certs/ 卷挂载;scripts/deploy.sh 自动生成)
+      # 单端口偏僻映射(服务器 80/443 常被占):宿主 HTTPS_PORT(默认 8443,在 .env 改)→ 容器 443。
+      # 80 侧不映射:301 到 https://$host 会丢端口成死链,拒连比死链干净;容器内 80 server 保留,将来映射即自动工作
+      - "${HTTPS_PORT:-8443}:443"
     volumes:
       - ./certs:/etc/nginx/certs:ro   # TLS 证书(privkey 600;scripts/deploy.sh 生成或自带)
     depends_on:

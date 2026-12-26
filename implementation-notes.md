@@ -1667,5 +1667,8 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 ### Open questions
 - (无)
 
+### 追加裁决(2026-12-26,用户提出服务器常用端口被占)
+- [2026-12-26] 决策:**单端口偏僻映射+变量化**——compose ports 改 `${HTTPS_PORT:-8443}:443`(默认 8443,.env 一行可改,二次冲突零改文件);**80 侧不映射**(301 到 https://$host 会丢端口→死链,拒连比死链干净;容器内 80 server 保留,将来映射自动工作);页面在 https://IP:8443 下 WS 自动 wss://IP:8443(location.host 含端口,零改动);certbot HTTP-01 将来需 80 时临时加映射(文档 §7 说明)。
+
 ### Open questions
 - (无新增——#68 已挂 backlog 本批不做)
