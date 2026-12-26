@@ -64,8 +64,8 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, children, classNa
       ),
     ).filter((el) => el.offsetParent !== null || getComputedStyle(el).display !== 'none');
     if (focusables.length === 0) return;
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
+    const first = focusables[0]!;
+    const last = focusables[focusables.length - 1]!;
     if (e.shiftKey) {
       if (document.activeElement === first || document.activeElement === dialogRef.current) {
         e.preventDefault();
