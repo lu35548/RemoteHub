@@ -1,47 +1,42 @@
-#!/bin/bash
-set -e
+#!/usr/bin/env bash
+# RemoteHub 服务器部署/更新脚本(公网 IP+自签 TLS 形态,详见 docs/deploy.md)
+# 用法:./scripts/deploy.sh   (在服务器 repo 根执行;首次部署与日常更新同一入口)
+set -euo pipefail
+cd "$(dirname "$0")/.."
 
-echo "=== RemoteHub V2 部署脚本 ==="
-
-if ! command -v docker &>/dev/null; then
-  echo "错误：未安装 Docker"
-  exit 1
+# ─── 1. TLS 证书:缺失则生成自签(10 年;有正式证书时直接放 certs/ 覆盖即可,脚本跳过生成) ───
+mkdir -p certs
+if [ ! -f certs/fullchain.pem ] || [ ! -f certs/privkey.pem ]; then
+  echo "[deploy] 生成自签证书(certs/)"
+  openssl req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes \
+    -keyout certs/privkey.pem -out certs/fullchain.pem \
+    -subj "/CN=remotehub" ${REMOTEHUB_IP:+-addext "subjectAltName=IP:$REMOTEHUB_IP"}
+  chmod 600 certs/privkey.pem
+  echo "[deploy] 提示:自签证书浏览器会告警,首次访问「高级→继续前往」;或导入 certs/fullchain.pem 到系统受信任根消除告警"
 fi
 
-if ! command -v docker compose &>/dev/null; then
-  echo "错误：未安装 Docker Compose"
-  exit 1
-fi
-
+# ─── 2. .env 校验(挡住示例值直接上生产) ───
 if [ ! -f .env ]; then
-  echo "首次部署，创建 .env 文件..."
-  cat > .env << 'ENVEOF'
-NODE_ENV=production
-PORT=3001
-DATABASE_URL=mysql://remotehub:CHANGE_ME@db:3306/remotehub?connection_limit=30
-DB_PASSWORD=CHANGE_ME
-JWT_SECRET=CHANGE_ME_TO_RANDOM_64_CHARS
-JWT_ACCESS_EXPIRES_IN=15m
-JWT_REFRESH_EXPIRES_IN=7d
-ENCRYPTION_KEY=CHANGE_ME_TO_BASE64_32BYTES
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD=Admin123
-LOG_LEVEL=info
-RATE_LIMIT_LOGIN_MAX=5
-RATE_LIMIT_REGISTER_MAX=3
-RATE_LIMIT_REFRESH_MAX=20
-RATE_LIMIT_GENERAL_MAX=200
-HOST=remotehub.example.com
-ENVEOF
-  echo ".env 文件已创建，请编辑后重新运行："
-  echo "  vi .env"
-  exit 0
+  echo "[deploy] 缺 .env —— 参考packages/backend/.env.example 在仓库根创建,四个关键值见 docs/deploy.md"; exit 1
 fi
+if grep -q "^JWT_SECRET=change-me" .env; then echo "[deploy] 拒绝:JWT_SECRET 仍是示例值"; exit 1; fi
+if grep -q "^ENCRYPTION_KEY=<" .env; then echo "[deploy] 拒绝:ENCRYPTION_KEY 未生成(openssl rand -base64 32)"; exit 1; fi
 
-echo "构建并启动服务..."
-docker compose up --build -d
+# ─── 3. 起栈(重建镜像;nginx.conf/certs 变更随重建生效) ───
+echo "[deploy] docker compose up -d --build"
+docker compose up -d --build
 
-echo ""
-echo "=== 部署完成 ==="
-echo "访问 https://$(grep HOST .env | cut -d= -f2)"
-echo "默认管理员：$(grep ADMIN_USERNAME .env | cut -d= -f2)"
+# ─── 4. 探针(循环+退出条件,非死等) ───
+echo -n "[deploy] 探测 https://127.0.0.1/api/v1/health "
+for i in $(seq 1 30); do
+  if curl -sfk https://127.0.0.1/api/v1/health > /dev/null 2>&1; then
+    echo "OK"
+    curl -sk "https://127.0.0.1/api/v1/health" | head -c 200; echo
+    echo "[deploy] 部署完成。浏览器访问 https://<服务器IP>/ (首次自签告警→「高级→继续前往」)"
+    exit 0
+  fi
+  echo -n "."
+  sleep 2
+done
+echo " FAIL —— 查日志: docker compose logs backend frontend"
+exit 1
