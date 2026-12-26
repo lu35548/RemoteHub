@@ -91,8 +91,12 @@ vi.mock('./api/queries', () => ({
   useDeleteUser: vi.fn(() => ({ mutateAsync: vi.fn() })),
   useChangePassword: vi.fn(() => ({ mutateAsync: vi.fn() })),
   useAdminResetLink: vi.fn(() => ({ mutateAsync: vi.fn() })),
-  // 票 #31：UserManagementModal 新增 2FA 开关消费
-  useUpdateUser: vi.fn(() => ({ mutateAsync: vi.fn() })),
+  // #57 批16：UserManagementModal 迁移至 admin 代解绑端点消费（PATCH twoFactorEnabled 已废弃）
+  useAdminMfaReset: vi.fn(() => ({ mutateAsync: vi.fn() })),
+  // MfaSettingsModal（UserManagementModal 内渲染）消费的三 hook——factory 随 import 扩展
+  useMfaEnableSetup: vi.fn(() => ({ data: undefined, isPending: false, isError: false, error: null })),
+  useMfaEnableConfirm: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useMfaDisable: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   // 票 #37：通知中心消费（铃铛真实渲染，数据层受控）
   useNotifications: vi.fn(() => ({ data: undefined, isPending: false })),
   useMarkNotificationRead: vi.fn(() => ({ mutate: vi.fn(), isPending: false, variables: undefined })),

@@ -44,10 +44,20 @@ export async function getUser(id: string) {
   return user;
 }
 
-/** 管理员修改用户 §4.2（事务：admin count 检查 + update） */
-export async function updateUser(callerId: string, targetId: string, data: { nickname?: string; role?: string; isActive?: boolean; twoFactorEnabled?: boolean }) {
+/** 管理员修改用户 §4.2（事务：admin count 检查 + update）。
+ * #57 D4（BREAKING）：twoFactorEnabled 字段废弃——body 出现即 422 VAL_001 显式拒绝
+ * （勿静默忽略），admin 代解绑改走 POST /admin/users/{id}/mfa-reset。 */
+export async function updateUser(callerId: string, targetId: string, data: { nickname?: string; role?: string; isActive?: boolean }) {
   // 白名单过滤 §4.2
   const updateData: Record<string, unknown> = {};
+
+  // 废弃字段显式拒绝：req.body 透传进来，键存在性检查在类型摘除后仍须运行时兜底
+  // （controller 不做形状过滤，'in' 检查覆盖任意值域 true/false/其他）
+  if ('twoFactorEnabled' in data) {
+    throw createAppError('VAL_001', [
+      { field: 'twoFactorEnabled', message: 'twoFactorEnabled 字段已废弃，请使用 POST /admin/users/{id}/mfa-reset' },
+    ]);
+  }
 
   if (data.nickname !== undefined) {
     const v = validateNickname(data.nickname);
@@ -63,15 +73,6 @@ export async function updateUser(callerId: string, targetId: string, data: { nic
 
   if (data.isActive !== undefined) {
     updateData.isActive = data.isActive;
-  }
-
-  // 2FA 开关（票 #30）：关闭时清 totpSecret + 作废全部恢复码（admin 关掉再开 = 强制重新绑定，
-  // 也是「绑定中途放弃/恢复码耗尽且丢失」场景的管理员逃生通道）
-  if (data.twoFactorEnabled !== undefined) {
-    updateData.twoFactorEnabled = data.twoFactorEnabled;
-    if (data.twoFactorEnabled === false) {
-      updateData.totpSecret = null;
-    }
   }
 
   return prisma.$transaction(async (tx) => {
@@ -95,11 +96,6 @@ export async function updateUser(callerId: string, targetId: string, data: { nic
       data: updateData,
       select: { id: true, username: true, nickname: true, role: true, isActive: true, twoFactorEnabled: true, lastActiveAt: true, createdAt: true },
     });
-
-    // 关闭 2FA 时作废全部恢复码（与 totpSecret 清空同事务，防半关状态）
-    if (data.twoFactorEnabled === false) {
-      await tx.twoFactorRecoveryCode.deleteMany({ where: { userId: targetId } });
-    }
 
     return updated;
   });

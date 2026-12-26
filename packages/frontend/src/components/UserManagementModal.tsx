@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import type { UserListItem, UserPublic } from '@remotehub/shared';
 import { Modal, useUI } from './UIComponents';
 import { Pagination } from './Pagination';
-import { UserCog, Plus, Trash2, Key, Shield, ShieldCheck } from 'lucide-react';
-import { useUsers, useCreateUser, useDeleteUser, useChangePassword, useAdminResetLink, useUpdateUser } from '../api/queries';
+import { UserCog, Plus, Trash2, Key, Shield, ShieldCheck, ShieldOff, ShieldAlert } from 'lucide-react';
+import { useUsers, useCreateUser, useDeleteUser, useChangePassword, useAdminResetLink, useAdminMfaReset } from '../api/queries';
 import { errMsg } from '../utils';
+import MfaSettingsModal from './MfaSettingsModal';
 
 /** 重置链接弹窗数据：目标用户 + 一次性链接 */
 interface ResetLinkInfo {
@@ -46,29 +47,23 @@ const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen, onClo
   const deleteUser = useDeleteUser();
   const changePassword = useChangePassword();
   const resetLinkMutation = useAdminResetLink();
-  const updateUser = useUpdateUser();
+  const mfaReset = useAdminMfaReset();
   const [resetLinkInfo, setResetLinkInfo] = useState<ResetLinkInfo | null>(null);
+  // #57 D1：两步验证自助管理弹窗（个人中心入口，仅 mfa 不动改密）
+  const [isMfaModalOpen, setIsMfaModalOpen] = useState(false);
 
-  /** 票 #31：2FA 开关——开启直接提交；关闭清绑定+恢复码，走危险确认 */
-  const handleToggle2FA = (u: UserListItem) => {
-    const enabling = !u.twoFactorEnabled;
-    if (enabling) {
-      updateUser
-        .mutateAsync({ id: u.id, data: { twoFactorEnabled: true } })
-        .then(() => toast('success', '已开启 2FA', '该用户下次登录将强制绑定验证器'))
-        .catch((err) => toast('error', '操作失败', errMsg(err, '无法更新 2FA 状态')));
-      return;
-    }
+  /** #57 D4：admin 代解绑（mfa-reset 新端点替代废弃的 PATCH twoFactorEnabled；开启闭环回归用户自助，admin 不再代开） */
+  const handleMfaReset = (u: UserListItem) => {
     confirm({
-      title: '关闭双因素认证',
-      message: `关闭后将清除 ${u.nickname || u.username} 的验证器绑定并作废全部恢复码，确定继续？`,
+      title: '重置两步验证',
+      message: `重置后将清除 ${u.nickname || u.username} 的验证器绑定并作废全部恢复码，管理员重置后该用户可重新绑定。确定继续？`,
       variant: 'danger',
       onConfirm: async () => {
         try {
-          await updateUser.mutateAsync({ id: u.id, data: { twoFactorEnabled: false } });
-          toast('success', '已关闭 2FA');
+          await mfaReset.mutateAsync(u.id);
+          toast('success', '已重置两步验证');
         } catch (err) {
-          toast('error', '操作失败', errMsg(err, '无法更新 2FA 状态'));
+          toast('error', '操作失败', errMsg(err, '无法重置两步验证'));
         }
       },
     });
@@ -212,6 +207,26 @@ const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen, onClo
                     更新密码
                   </button>
                 </form>
+
+                {/* #57 D1：两步验证自助管理入口（仅 mfa，不夹带改密） */}
+                <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 mt-8">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <h3 className="text-lg font-bold text-white mb-1">两步验证</h3>
+                      <p className="text-xs text-slate-500">
+                        {currentUser.twoFactorEnabled
+                          ? '已开启——登录时需输入验证器动态码。'
+                          : '未开启——开启后登录需二次验证，防止密码泄露后被盗登录。'}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setIsMfaModalOpen(true)}
+                      className="bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm transition-colors flex-shrink-0"
+                    >
+                      管理
+                    </button>
+                  </div>
+                </div>
               </div>
             ) : (
               <div>
@@ -252,15 +267,23 @@ const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen, onClo
                       </div>
                       {u.id !== currentUser.id && (
                         <div className="flex gap-2">
-                          {/* 票 #31：2FA 开关（对齐面板 icon 按钮交互） */}
-                          <button
-                            onClick={() => handleToggle2FA(u)}
-                            disabled={updateUser.isPending}
-                            className={`p-2 hover:bg-slate-800 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed ${u.twoFactorEnabled ? 'text-emerald-400' : 'text-slate-400 hover:text-white'}`}
-                            title={u.twoFactorEnabled ? '关闭双因素认证' : '开启双因素认证'}
+                          {/* #57 D4：2FA 状态展示（纯展示非按钮）+ 已启用才给 admin 重置入口（未启用无绑定可重置） */}
+                          <span
+                            title={u.twoFactorEnabled ? '已启用两步验证' : '未启用两步验证'}
+                            className={`p-2 rounded-lg ${u.twoFactorEnabled ? 'text-emerald-400' : 'text-slate-600'}`}
                           >
-                            <ShieldCheck size={16} />
-                          </button>
+                            {u.twoFactorEnabled ? <ShieldCheck size={16} /> : <ShieldOff size={16} />}
+                          </span>
+                          {u.twoFactorEnabled && (
+                            <button
+                              onClick={() => handleMfaReset(u)}
+                              disabled={mfaReset.isPending}
+                              className="p-2 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                              title="重置两步验证"
+                            >
+                              <ShieldAlert size={16} />
+                            </button>
+                          )}
                           {/* 票 #29 换真：生成一次性重置链接，弹窗展示供 admin 复制转交 */}
                           <button onClick={() => handleResetLink(u)} disabled={resetLinkMutation.isPending} className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed" title="重置密码"><Key size={16} /></button>
                           <button onClick={() => handleDeleteUser(u.id)} className="p-2 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg" title="删除用户"><Trash2 size={16} /></button>
@@ -279,6 +302,13 @@ const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen, onClo
           </div>
         </div>
       </Modal>
+
+      {/* #57 D1：两步验证自助管理弹窗 */}
+      <MfaSettingsModal
+        isOpen={isMfaModalOpen}
+        onClose={() => setIsMfaModalOpen(false)}
+        twoFactorEnabled={!!currentUser.twoFactorEnabled}
+      />
 
       {/* 票 #29：重置链接弹窗（展示一次性链接 + 复制） */}
       <Modal isOpen={!!resetLinkInfo} onClose={() => setResetLinkInfo(null)} className="max-w-lg">

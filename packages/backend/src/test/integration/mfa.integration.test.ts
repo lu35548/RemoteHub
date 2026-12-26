@@ -44,23 +44,35 @@ afterAll(async () => {
 });
 
 describe('2FA 集成（票 #30 安全三件套 + 全流程）', () => {
-  it('步骤 0：admin 建用户并开启 2FA', async () => {
+  it('步骤 0：admin 建用户 + DB 直改制造遗留态（enabled=true 且 secret=null）+ PATCH 废弃字段 422', async () => {
     const reg = await request(b.app!)
       .post('/api/v1/auth/register')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ username: 'mfauser', nickname: 'MFA 用户', password: 'MfaUser123!', role: 'user' });
+      .send({ username: 'mfauser', nickname: 'MFA 用户', password: 'MfaUser123!' });
     expect(reg.status).toBe(201);
     const list = await request(b.app!)
       .get('/api/v1/users')
       .set('Authorization', `Bearer ${adminToken}`);
     expect(list.status).toBe(200);
     userId = list.body.data.find((u: { username: string }) => u.username === 'mfauser').id;
-    const pat = await request(b.app!)
+    // #57 D4（批 16）：PATCH twoFactorEnabled 字段已废弃——true/false 同罪 422 VAL_001，
+    // API 面不再能制造「enabled=true 且 secret=null」的遗留态；挑战流 setup/confirm 的存在意义
+    // 是兼容批 16 前历史数据（登录 mfaStage=setup 的用户仍可用挑战流完成绑定），此处 DB 直改模拟。
+    const patTrue = await request(b.app!)
       .patch(`/api/v1/users/${userId}`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ twoFactorEnabled: true });
-    expect(pat.status).toBe(200);
-    expect(pat.body.data.twoFactorEnabled).toBe(true);
+    expect(patTrue.status).toBe(422);
+    expect(patTrue.body.error.code).toBe('VAL_001');
+    const patFalse = await request(b.app!)
+      .patch(`/api/v1/users/${userId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ twoFactorEnabled: false });
+    expect(patFalse.status).toBe(422);
+    const dbAfter = await b.prisma!.user.findUnique({ where: { id: userId } });
+    expect(dbAfter!.twoFactorEnabled).toBe(false);
+    // 遗留态直改（挑战流全链的前置,等价批 16 前 PATCH 开闸效果）
+    await b.prisma!.user.update({ where: { id: userId }, data: { twoFactorEnabled: true } });
   });
   // ─── 安全三件套 ────────────────────────────────────────────────
   // ─── 安全三件套 ────────────────────────────────────────────────
@@ -245,17 +257,21 @@ describe('2FA 集成（票 #30 安全三件套 + 全流程）', () => {
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe('MFA_002');
   });
-  it('admin 关闭 2FA → 清 secret + 作废恢复码 + 登录回归单因子', async () => {
+  it('#57 D4：admin mfa-reset → 三件套（enabled=false+secret=null+恢复码全删）+ 不撤 session + 登录回归单因子', async () => {
+    // 本用例执行时 mfauser 已有 2 个 session（TOTP/恢复码两路 verify 各一）——D4 锚点：
+    // mfa-reset 不撤 session,重置后计数不变
+    const sessionsBefore = await b.prisma!.session.count({ where: { userId } });
+    expect(sessionsBefore).toBe(2);
     const off = await request(b.app!)
-      .patch(`/api/v1/users/${userId}`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ twoFactorEnabled: false });
+      .post(`/api/v1/admin/users/${userId}/mfa-reset`)
+      .set('Authorization', `Bearer ${adminToken}`);
     expect(off.status).toBe(200);
     expect(off.body.data.twoFactorEnabled).toBe(false);
-    expect(off.body.data.totpSecret).toBeUndefined();
+    expect(off.body.data.username).toBe('mfauser');
     expect(await b.prisma!.twoFactorRecoveryCode.count({ where: { userId } })).toBe(0);
     const dbUser = await b.prisma!.user.findUnique({ where: { id: userId } });
     expect(dbUser!.totpSecret).toBeNull();
+    expect(await b.prisma!.session.count({ where: { userId } })).toBe(2); // 不撤 session
     const login = await request(b.app!)
       .post('/api/v1/auth/login')
       .send({ username: 'mfauser', password: 'MfaUser123!' });

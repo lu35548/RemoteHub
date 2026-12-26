@@ -218,7 +218,9 @@ export async function mfaConfirm(req: Request, res: Response, next: NextFunction
 
 /** POST /auth/mfa/verify：TOTP 或恢复码 → 换正式 access token + 建 session。
  * 验证码错误走 400 MFA_001（业务校验失败 ≠ 认证失败，RESET_001/AUTH_006 同款教训）；
- * mfa token 无效/过期是 401 MFA_002——前端收到后应重走密码登录。 */
+ * mfa token 无效/过期是 401 MFA_002——前端收到后应重走密码登录。
+ * #59：verify 成败落审计（成功 AUTH_LOGIN+MFA_VERIFY_SUCCESS 双行、失败 MFA_VERIFY_FAILURE），
+ * ip/userAgent 此处透传（auditMiddleware 通道对双行/换 action 语义不够用，落行在 service）。 */
 export async function mfaVerify(req: Request, res: Response, next: NextFunction) {
   try {
     const { token, recoveryCode } = req.body as { token?: unknown; recoveryCode?: unknown };
@@ -230,6 +232,7 @@ export async function mfaVerify(req: Request, res: Response, next: NextFunction)
     const result = await twoFactorService.verifyMfa(
       req.user.id,
       { token: hasToken ? (token as string) : undefined, recoveryCode: hasRecovery ? (recoveryCode as string) : undefined },
+      { ip: req.ip, userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null },
     );
 
     // session 的 userAgent/IP 归一（login 同款）
@@ -244,5 +247,61 @@ export async function mfaVerify(req: Request, res: Response, next: NextFunction)
 
     res.cookie('refreshToken', result.refreshToken, REFRESH_COOKIE_OPTIONS);
     res.json({ success: true, data: { accessToken: result.accessToken, user: result.user } });
+  } catch (err) { next(err); }
+}
+
+// ─── 批16 #57：mfa 生命周期自助通道（access-token 守卫，非 mfaAuthMiddleware 挑战通道）───
+// 形状/校验与挑战流对应端点同构（复用 twoFactorService 函数）；守卫差异在路由挂载层
+// （authMiddleware），service 通道参数 { requireEnabled: false } 见 twoFactorService D2 注释。
+
+/** POST /auth/mfa/enable-setup：自助启用第一步（发 secret + otpauth:// URI，不落库） */
+export async function mfaEnableSetup(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await twoFactorService.generateMfaSetup(req.user.id, { requireEnabled: false });
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
+}
+
+/** POST /auth/mfa/enable-confirm：自助启用第二步（校验一次 TOTP → secret 落库 + 置位 twoFactorEnabled
+ * + 恢复码一次性返回）。已绑定（totpSecret 已存在）被守卫挡 MFA_003（400 冲突语义）。 */
+export async function mfaEnableConfirm(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { secret, token } = req.body as { secret?: unknown; token?: unknown };
+    const missing: Array<{ field: string; message: string }> = [];
+    if (typeof secret !== 'string' || secret === '') {
+      missing.push({ field: 'secret', message: 'secret 不能为空' });
+    }
+    if (typeof token !== 'string' || token === '') {
+      missing.push({ field: 'token', message: '验证码不能为空' });
+    }
+    if (missing.length > 0 || typeof secret !== 'string' || typeof token !== 'string') {
+      throw createAppError('VAL_001', missing);
+    }
+    const data = await twoFactorService.confirmMfaSetup(req.user.id, secret, token, { requireEnabled: false });
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
+}
+
+/** POST /auth/mfa/disable：自助解绑（TOTP XOR 恢复码再验证，绝不建新 session）→ 事务四件套
+ * （enabled=false + secret=null + 恢复码全删 + 全 session 撤销，对齐改密先例）。
+ * XOR 契约：两字段都缺/都给均 422 VAL_001（与 verify 的「TOTP 优先恢复码兜底」不同口径——
+ * 解绑是高危操作，显式单因子意图）。 */
+export async function mfaDisable(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { token, recoveryCode } = req.body as { token?: unknown; recoveryCode?: unknown };
+    const hasToken = typeof token === 'string' && token !== '';
+    const hasRecovery = typeof recoveryCode === 'string' && recoveryCode !== '';
+    if (!hasToken && !hasRecovery) {
+      throw createAppError('VAL_001', [{ field: 'token', message: '请提供动态验证码或恢复码' }]);
+    }
+    if (hasToken && hasRecovery) {
+      throw createAppError('VAL_001', [{ field: 'recoveryCode', message: '动态验证码与恢复码只能提供其一' }]);
+    }
+    await twoFactorService.disableMfa(
+      req.user.id,
+      { token: hasToken ? (token as string) : undefined, recoveryCode: hasRecovery ? (recoveryCode as string) : undefined },
+      { ip: req.ip, userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null },
+    );
+    res.json({ success: true });
   } catch (err) { next(err); }
 }

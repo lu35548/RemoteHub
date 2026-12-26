@@ -53,4 +53,5 @@ export const ENCRYPTION_VERSION = 'v1';
 // resetLink：admin 代重置响应体内嵌一次性重置 token（票 #28，泄漏即等于交出改密权）
 // mfaToken：mfaPending 登录响应体进 AUTH_LOGIN after 快照（票 #30 review，15 分钟挑战 JWT 明文落审计）
 // secret/recoveryCode：2FA 绑定密钥/恢复码（票 #30 review 纵深——未来 mfa 端点若挂审计，confirm body 的 TOTP secret 是长期凭证）
-export const SENSITIVE_FIELDS = new Set<string>(['password', 'passwordHash', 'encryptedPass', 'token', 'tokenHash', 'accessToken', 'refreshToken', 'resetLink', 'mfaToken', 'secret', 'recoveryCode']);
+// recoveryCodes：#57 enable-confirm 响应体一次性返回 10 组恢复码数组（批16 code-review：单数版只覆盖 verify body，复数键整值脱敏）
+export const SENSITIVE_FIELDS = new Set<string>(['password', 'passwordHash', 'encryptedPass', 'token', 'tokenHash', 'accessToken', 'refreshToken', 'resetLink', 'mfaToken', 'secret', 'recoveryCode', 'recoveryCodes']);

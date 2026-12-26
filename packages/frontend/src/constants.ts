@@ -97,6 +97,13 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   AUTH_PASSWORD_RESET_REQUEST: '发起密码重置',
   AUTH_PASSWORD_RESET: '重置密码',
   AUTH_PROFILE_UPDATE: '更新资料',
+  // #59 批16：mfa 生命周期审计（2FA 爆破可见性，枚举由 shared commit 129da2c 锚定，文案不可改枚举名只调展示）
+  MFA_ENABLE: '开启两步验证',
+  MFA_DISABLE: '关闭两步验证',
+  MFA_ADMIN_DISABLE: '管理员重置两步验证',
+  MFA_VERIFY_SUCCESS: '两步验证通过',
+  MFA_VERIFY_FAILURE: '两步验证失败',
+  MFA_RECOVERY_CODE_USED: '恢复码使用',
   USER_CREATE: '创建用户',
   USER_UPDATE: '更新用户',
   USER_DELETE: '删除用户',

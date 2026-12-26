@@ -44,6 +44,17 @@ describe('updateUser - last-admin 保护', () => {
   it('超长 nickname 抛 VAL_001（Plan A 校验接线）', async () => {
     await expect(updateUser('admin-1', 'u1', { nickname: 'a'.repeat(51) })).rejects.toMatchObject({ code: 'VAL_001' });
   });
+  it('#57 D4 废弃字段：twoFactorEnabled 出现即 422 VAL_001 显式拒绝(勿静默忽略,true/false 同罪)', async () => {
+    await expect(
+      updateUser('admin-1', 'u1', { twoFactorEnabled: true } as unknown as { nickname?: string }),
+    ).rejects.toMatchObject({ code: 'VAL_001', statusCode: 422 });
+    await expect(
+      updateUser('admin-1', 'u1', { twoFactorEnabled: false } as unknown as { nickname?: string }),
+    ).rejects.toMatchObject({ code: 'VAL_001' });
+    // 显式拒绝优先于其余分支:零写库
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.twoFactorRecoveryCode.deleteMany).not.toHaveBeenCalled();
+  });
 });
 
 describe('deleteUser - 保护事务', () => {

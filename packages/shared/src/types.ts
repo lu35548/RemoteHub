@@ -121,8 +121,8 @@ export interface AdminUpdateUserRequest {
   nickname?: string;
   role?: UserRole;
   isActive?: boolean;
-  /** 2FA 开关（票 #30）：置 false 时后端清 totpSecret 并作废全部恢复码 */
-  twoFactorEnabled?: boolean;
+  // twoFactorEnabled 字段已废弃（批16 #57 D4）：admin 代操作改走 POST /admin/users/:id/mfa-reset，
+  // PATCH 携带该字段一律 422 VAL_001——契约类型同步收口，防新消费方按类型构造出运行时失败
 }
 
 export interface UserSearchResult {
