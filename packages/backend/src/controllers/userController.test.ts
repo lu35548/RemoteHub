@@ -1,4 +1,8 @@
 // packages/backend/src/controllers/userController.test.ts
+// helpers/env 必须第一个 import：import 链 twoFactorService→mfaLimiter→config/env
+// 在 import 期 requireEnv 快照（CI 无 .env，vitest 不加载；threads 池 process.env
+// 进程级共享使本地全量绿系执行顺序运气，CI 调度不同即暴露——勿删）。
+import '../test/helpers/env.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock modules before imports
