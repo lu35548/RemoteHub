@@ -1669,7 +1669,8 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 
 ### 追加裁决(2026-12-26,用户提出服务器常用端口被占)
 - [2026-12-26] 决策:**单端口偏僻映射+变量化**——compose ports 改 `${HTTPS_PORT:-8443}:443`(默认 8443,.env 一行可改,二次冲突零改文件);**80 侧不映射**(301 到 https://$host 会丢端口→死链,拒连比死链干净;容器内 80 server 保留,将来映射自动工作);页面在 https://IP:8443 下 WS 自动 wss://IP:8443(location.host 含端口,零改动);certbot HTTP-01 将来需 80 时临时加映射(文档 §7 说明)。
-- [2026-12-26] 决策:**懒人模式**(.env 缺失自动生成全部密钥)——JWT/ENCRYPTION_KEY openssl rand,初始 admin 密码 rand hex 16(32 字符纯字母数字,手输友好)打印终端让用户抄;.env chmod 600;已有 .env 仍走示例值拒绝校验(自动生成不覆盖用户自定义)。部署收敛为三步:clone → deploy.sh → 浏览器。
+- [2026-12-26] 决策:**懒人模式**(.env 缺失自动生成全部密钥)——JWT/ENCRYPTION_KEY openssl rand,初始 admin 密码 rand hex 16(32 字符纯字母数字,手输友好)打印终端让用户抄;.env chmod 600;已有 .env 不覆盖,仍走示例值拒绝校验(自动生成不覆盖用户自定义)。部署收敛为三步:clone → deploy.sh → 浏览器。
+- [2026-12-26] 决策:**懒人部署测试矩阵四项全绿**(真机级,清卷 down -v 逐轮全新)——T1 懒人链+生成密码真登录(200+鉴权端点 200,开箱可用实锤)/ T2 自定义档(自定义密码+HTTPS_PORT=19043 全链+证书幂等 mtime 不变)/ T4 示例值拒绝 EXIT=1;T3(证书幂等)并入 T2。ADMIN_PASSWORD 语义=仅首 seed(已存在 admin 不更新),服务器全新卷下生效。
 
 ### Open questions
 - (无新增——#68 已挂 backlog 本批不做)
