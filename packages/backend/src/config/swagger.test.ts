@@ -41,7 +41,7 @@ const EXPECTED_OPERATIONS_BY_TAG: Record<string, number> = {
   Admin: 2, // /export + /import(422 VAL_001 / 413 SYS_003)
   Notifications: 3, // #54 read-all
 };
-const EXPECTED_TOTAL_OPERATIONS = Object.values(EXPECTED_OPERATIONS_BY_TAG).reduce((a, b) => a + b, 0); // = 64
+const EXPECTED_TOTAL_OPERATIONS = Object.values(EXPECTED_OPERATIONS_BY_TAG).reduce((a, b) => a + b, 0); // = 66(批16 +4:mfa enable-setup/enable-confirm/disable + admin mfa-reset)
 
 async function fetchSpec(): Promise<OpenApiSpec> {
   const res = await request(app).get('/api-docs/swagger.json');

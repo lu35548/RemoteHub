@@ -141,6 +141,7 @@ function auditRowData(
   userId: string,
   action: 'AUTH_LOGIN' | 'MFA_VERIFY_SUCCESS',
   ctx: MfaAuditContext,
+  method: 'totp' | 'recovery',
 ) {
   return {
     userId,
@@ -148,7 +149,8 @@ function auditRowData(
     resource: 'security' as const,
     resourceId: userId,
     result: 'success' as const,
-    detail: null,
+    // #59 code-review E2：接线验证方式——恢复码登录是比 TOTP 更高风险事件，安全侧可从成功行区分
+    detail: JSON.stringify({ method }),
     ip: maskIp(ctx.ip),
     userAgent: ctx.userAgent?.slice(0, 500) ?? null,
   };
@@ -242,8 +244,8 @@ export async function verifyMfa(userId: string, input: { token?: string; recover
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       },
     }),
-    prisma.auditLog.create({ data: auditRowData(user.id, 'AUTH_LOGIN', ctx) }),
-    prisma.auditLog.create({ data: auditRowData(user.id, 'MFA_VERIFY_SUCCESS', ctx) }),
+    prisma.auditLog.create({ data: auditRowData(user.id, 'AUTH_LOGIN', ctx, method) }),
+    prisma.auditLog.create({ data: auditRowData(user.id, 'MFA_VERIFY_SUCCESS', ctx, method) }),
   ]);
   return { accessToken, refreshToken, user: toUserPublic(user) };
 }

@@ -203,7 +203,7 @@ monitoringRoutes.post(
   authMiddleware,
   auditMiddleware({
     action: 'MFA_ADMIN_DISABLE',
-    resource: 'user',
+    resource: 'security',
     getResourceId: (req) => (typeof req.params.id === 'string' ? req.params.id : undefined),
   }),
   roleMiddleware('admin'),

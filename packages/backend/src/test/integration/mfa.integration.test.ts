@@ -44,7 +44,7 @@ afterAll(async () => {
 });
 
 describe('2FA 集成（票 #30 安全三件套 + 全流程）', () => {
-  it('步骤 0：admin 建用户 + DB 直改制造遗留态（enabled=true 且 secret=null）+ PATCH 废弃字段 400', async () => {
+  it('步骤 0：admin 建用户 + DB 直改制造遗留态（enabled=true 且 secret=null）+ PATCH 废弃字段 422', async () => {
     const reg = await request(b.app!)
       .post('/api/v1/auth/register')
       .set('Authorization', `Bearer ${adminToken}`)

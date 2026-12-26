@@ -175,6 +175,10 @@ describe('mfa 生命周期（批 16：#57 自助通道 + #59 审计契约）', (
       expect(rows).toHaveLength(1);
       expect(rows[0]!.userId).toBe(userId1);
       expect(rows[0]!.resourceId).toBe(userId1);
+      // 批16 code-review F1(security):10 组恢复码随响应进 detail.after,必须整值脱敏——
+      // SENSITIVE_FIELDS 补 'recoveryCodes' 的回归锁(明细明文=绕过 2FA 凭证落审计表)
+      const detail = JSON.parse(rows[0]!.detail ?? '{}') as { after?: { recoveryCodes?: unknown } };
+      expect(detail.after?.recoveryCodes).toBe('[REDACTED]');
     });
 
     it('已绑定后 enable-setup / enable-confirm → 400 MFA_003（守卫挡重复绑定）', async () => {

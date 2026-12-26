@@ -142,8 +142,9 @@ export function auditMiddleware(config: AuditConfig): RequestHandler {
     let auditWritten = false;
     const writeOnce = (body: unknown) => {
       if (auditWritten) return;
-      // #59:skip 判定须在标记之前、命中即终结——res.json 透传 res.send 会二次触发 writeOnce,
-      // 第二次收到的可能是序列化后字符串/undefined(skip 无法再判),第一次 capture 是唯一权威
+      // #59:标记先行(命中即终结)——auditWritten 置位必须在 skip 判定之前。res.json 透传 res.send
+      // 会二次触发 writeOnce,第二次收到的可能是序列化后字符串/undefined(skip 无法再判);
+      // 第一次 capture(object envelope)是唯一权威,后续 capture 一律短路
       auditWritten = true;
       if (config.skip?.(body)) return;
       writeAuditLog(config, req, res, before, body);

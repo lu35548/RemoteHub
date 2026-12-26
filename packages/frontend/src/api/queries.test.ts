@@ -394,22 +394,22 @@ describe('mfa 生命周期 hooks（#57 批16）', () => {
     expect(api.post).toHaveBeenCalledWith('/auth/mfa/enable-setup', {});
   });
 
-  it('useMfaEnableConfirm：POST /auth/mfa/enable-confirm body {totpCode}；成功后 invalidate me', () => {
+  it('useMfaEnableConfirm：POST /auth/mfa/enable-confirm body {secret, token}（secret 客户端暂存回传）；成功后 invalidate me', () => {
     const invalidate = vi.fn();
     (useQueryClient as ReturnType<typeof vi.fn>).mockReturnValueOnce({ invalidateQueries: invalidate } as never);
     useMfaEnableConfirm();
-    (mutationCaptured!.mutationFn as (d: unknown) => unknown)({ totpCode: '654321' });
-    expect(api.post).toHaveBeenCalledWith('/auth/mfa/enable-confirm', { totpCode: '654321' });
+    (mutationCaptured!.mutationFn as (d: unknown) => unknown)({ secret: 'JBSWY3DPEHPK3PXP', token: '654321' });
+    expect(api.post).toHaveBeenCalledWith('/auth/mfa/enable-confirm', { secret: 'JBSWY3DPEHPK3PXP', token: '654321' });
     (mutationCaptured!.onSuccess as () => void)();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['auth', 'me'] });
   });
 
-  it('useMfaDisable：POST /auth/mfa/disable（totpCode/recoveryCode 二选一透传）；onSuccess 清 access token（会话空窗对齐改密）', () => {
+  it('useMfaDisable：POST /auth/mfa/disable（token/recoveryCode 二选一透传）；onSuccess 清 access token（会话空窗对齐改密）', () => {
     const clear = vi.fn();
     (useQueryClient as ReturnType<typeof vi.fn>).mockReturnValueOnce({ clear } as never);
     useMfaDisable();
-    (mutationCaptured!.mutationFn as (d: unknown) => unknown)({ totpCode: '123456' });
-    expect(api.post).toHaveBeenCalledWith('/auth/mfa/disable', { totpCode: '123456' });
+    (mutationCaptured!.mutationFn as (d: unknown) => unknown)({ token: '123456' });
+    expect(api.post).toHaveBeenCalledWith('/auth/mfa/disable', { token: '123456' });
     (mutationCaptured!.onSuccess as () => void)();
     expect(setAccessToken).toHaveBeenLastCalledWith(null);
     expect(clear).toHaveBeenCalled();

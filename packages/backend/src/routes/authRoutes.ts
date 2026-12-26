@@ -527,7 +527,7 @@ authRoutes.post(
   '/mfa/enable-confirm',
   mfaSetupConfirmLimiter,
   authMiddleware,
-  auditMiddleware({ action: 'MFA_ENABLE', resource: 'user', getResourceId: (req) => req.user?.id }),
+  auditMiddleware({ action: 'MFA_ENABLE', resource: 'security', getResourceId: (req) => req.user?.id }),
   authController.mfaEnableConfirm,
 );
 /**
@@ -576,6 +576,6 @@ authRoutes.post(
   '/mfa/disable',
   mfaVerifyLimiter,
   authMiddleware,
-  auditMiddleware({ action: 'MFA_DISABLE', resource: 'user', getResourceId: (req) => req.user?.id }),
+  auditMiddleware({ action: 'MFA_DISABLE', resource: 'security', getResourceId: (req) => req.user?.id }),
   authController.mfaDisable,
 );

@@ -311,7 +311,8 @@ const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen, onClo
       />
 
       {/* 票 #29：重置链接弹窗（展示一次性链接 + 复制） */}
-      <Modal isOpen={!!resetLinkInfo} onClose={() => setResetLinkInfo(null)} className="max-w-lg">        {resetLinkInfo && (
+      <Modal isOpen={!!resetLinkInfo} onClose={() => setResetLinkInfo(null)} className="max-w-lg">
+        {resetLinkInfo && (
           <div className="p-6">
             <h3 className="text-lg font-bold text-white mb-2">重置密码链接</h3>
             <p className="text-xs text-slate-400 mb-4">
