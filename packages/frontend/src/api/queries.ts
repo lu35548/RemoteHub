@@ -91,7 +91,7 @@ export interface MfaDisableRequest {
 
 /** POST /auth/mfa/enable-setup：拉 secret + otpauth:// URI（挂载 phase 门控才拉取，retry 关闭）。
  * stateless POST（后端每次 new Secret）：窗口回焦/断线重连重取会静默换 secret，
- * 用户按旧 QR 提交动态码必错——三闸全关理由同 useMfaSetup（review F1 同款） */
+ * 用户按旧 QR 提交动态码必错——三闸全关（review F1） */
 export function useMfaEnableSetup(enabled: boolean) {
   return useQuery({
     queryKey: ['mfa-enable-setup'],
@@ -105,7 +105,7 @@ export function useMfaEnableSetup(enabled: boolean) {
 }
 
 /** POST /auth/mfa/enable-confirm：校验一次 TOTP 即启用完成（置位在后端 confirm 事务内），恢复码一次性返回。
- * body 复用 shared MfaConfirmRequest({secret, token})——secret 客户端暂存回传,对齐挑战页 confirm 形状(后端无状态) */
+ * body 复用 shared MfaConfirmRequest({secret, token})——secret 客户端暂存回传(后端无状态) */
 export function useMfaEnableConfirm() {
   const qc = useQueryClient();
   return useMutation({
@@ -140,43 +140,16 @@ export function useAdminMfaReset() {
   });
 }
 
-// ─── 2FA（票 #31）：三端点走 mfaRequest 专用通道（aud:'mfa' 挑战 token）───
-
-/** POST /auth/mfa/setup：发 secret + otpauth:// URI（绑定 phase 挂载时才拉取，retry 关闭——MFA_002 页面级重定向） */
-export function useMfaSetup(enabled: boolean) {
-  return useQuery({
-    queryKey: ['mfa-setup'],
-    queryFn: () => mfaRequest<MfaSetupResponse>('POST', '/auth/mfa/setup', {}),
-    enabled,
-    retry: false,
-    // stateless POST（后端每次 new Secret）：窗口回焦/断线重连重取会静默换 secret，
-    // 用户按旧 QR 提交动态码必 MFA_001——三闸全关，secret 仅在挂载时拉取一次（review F1）
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    staleTime: Infinity,
-  });
-}
-
-/** POST /auth/mfa/confirm：校验一次 TOTP 落库 + 恢复码一次性返回 */
-export function useMfaConfirm() {
-  return useMutation({
-    mutationFn: (data: MfaConfirmRequest) =>
-      mfaRequest<MfaConfirmResponse>('POST', '/auth/mfa/confirm', data),
-  });
-}
+// ─── 2FA（票 #31）：verify 走 mfaRequest 专用通道（aud:'mfa' 挑战 token）───
+// 票 #67fe：挑战流 setup/confirm 随后端砍除（绑定流迁账号管理弹窗），仅存 verify
 
 /** POST /auth/mfa/verify：TOTP 或恢复码 → 换正式 token（成功即持有 access token，同 login 口径） */
 export function useMfaVerify() {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: MfaVerifyRequest): Promise<LoginResponse> => {
       const result = await mfaRequest<LoginResponse>('POST', '/auth/mfa/verify', data);
       setAccessToken(result.accessToken);
       return result;
-    },
-    onSuccess: () => {
-      // secret 是敏感明文，验证成功即从 QueryClient 缓存移除（不滞留至 gc 5min，review F5）
-      queryClient.removeQueries({ queryKey: ['mfa-setup'] });
     },
   });
 }

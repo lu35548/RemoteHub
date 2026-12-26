@@ -380,7 +380,7 @@ describe('mfa 生命周期 hooks（#57 批16）', () => {
     mutationCaptured = undefined;
   });
 
-  it('useMfaEnableSetup：queryKey 独立 + stateless POST 三闸全关（secret 不静默换，同 useMfaSetup review F1）', () => {
+  it('useMfaEnableSetup：queryKey 独立 + stateless POST 三闸全关（secret 不静默换，review F1）', () => {
     useMfaEnableSetup(true);
     expect(captured).toMatchObject({
       queryKey: ['mfa-enable-setup'],

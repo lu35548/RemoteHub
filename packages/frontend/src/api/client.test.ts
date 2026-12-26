@@ -3,7 +3,7 @@
 // F4① mfaRequest Authorization 注入挑战 token（非全局 access token）
 // F4② mfaRequest 401 直抛 ApiErrorResponse、不触发 /auth/refresh
 // F4③ useLogin mfaPending 分支不 setAccessToken（spec L138「单密码拿不到 access token」前端半边）
-// F1  useMfaSetup 幂等性：窗口回焦不重取（stateless POST，重取即静默换 secret）
+// F1  useMfaSetup 幂等性用例随 hook 砍除（#67fe）
 // 测试策略：client/queries 走真身，全局 fetch stub 按 client.ts 真实运行时形状造（res.status/ok/json）。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 import { API_BASE, mfaRequest, setAccessToken, getAccessToken } from './client';
 import { setMfaPending } from './mfaPending';
-import { useLogin, useMfaSetup } from './queries';
+import { useLogin } from './queries';
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -105,34 +105,5 @@ describe('useLogin access token 门禁（spec L138 前端半边，review F4）',
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(getAccessToken()).toBe('at-123');
-  });
-});
-
-describe('useMfaSetup 幂等性（review F1：stateless POST 三闸全关）', () => {
-  it('窗口回焦（visibilitychange）→ 不重新 POST /auth/mfa/setup', async () => {
-    setMfaPending({ mfaPending: true, mfaStage: 'setup', mfaToken: 'mt' });
-    fetchMock.mockResolvedValue(
-      jsonResponse({
-        success: true,
-        data: { secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/RemoteHub:mfauser' },
-      }),
-    );
-
-    const { result } = renderHook(() => useMfaSetup(true), { wrapper: queryWrapper() });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
-    // react-query focusManager 监听 window 的 visibilitychange；jsdom visibilityState 恒 visible
-    await act(async () => {
-      window.dispatchEvent(new Event('visibilitychange'));
-    });
-    // 再让一拍：若重取被触发，这里必然浮出第二次 fetch
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
-
-    // 修复前 refetchOnWindowFocus 默认 true → 计数为 2（secret 被静默换掉）；
-    // 修复后（refetchOnWindowFocus/reconnect false + staleTime Infinity）恒为 1
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
