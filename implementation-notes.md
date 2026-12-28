@@ -1,6 +1,8 @@
 # Implementation Notes
 
 ## 活跃 Open Questions
+- [ ] **归档项目凭据写禁制缺口**(批次 A 发现,待 lead/用户裁决)(批次 A 发现):archivedWriteGate 是连接专用,挂凭据路由会静默失效——已移除,归档项目凭据当前仍可写。是否补凭据版 gate 待裁决(spec/design/tasks 均未提)。
+- [x] **dev.db migration 应用挂起**(批次 A)——✅ 已解决：后台重试链第 31 轮窗口打开，generate 完整成功 + migrate deploy 应用 dev.db 成功（2026-12-28）。
 
 - [x] **#85 原型三取舍待用户实机反应**(2026-12-28 proto 线):chip 行位置(tag 后 vs PASS 行下)/揭示二次确认形态(confirm 框 vs inline 二段式)/揭示粒度(凭据级 vs 字段级)——✅ **用户拍板全按推荐 A**(2026-12-28 实机体验后):chip 行在 tag 后/揭示走 confirm 弹框(含审计提示)/揭示粒度凭据级(一次全显+一条审计,审计动作命名归 #86)。#85 已关,资产在 `prototypes/credential-ui.html` + 分支 `prototype/credential-ui`
 - [x] **挑战流 setup/confirm 端点存续**(批 16 be 线移交)——✅ **用户拍板砍除**(2026-12-26 OQ 裁决):批 16 后该态无制造通道,dev 库遗留仅 b-user-094(批 11 造数);立项 **#67**(批 17 第 7 票,砍 setup/confirm+FE mfaStage='setup' 分支+b-user-094 三件套清);verify 保留不动。
@@ -1761,3 +1763,70 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 
 ### Open questions
 - 无——fog 四条（OTP 种子计算/机密键值集/settings 泛化/盘点余候选）留地图正文备将来毕业；8 张常规票 #90–#97 待 triage
+
+## [2026-12-28] 凭据保管库批次 A（implementer A）
+
+- 决策：审计五动作全部程序化落行（credentialService 内 writeCredentialAudit），不走 auditMiddleware。理由：spec §10 detail 形状精确（UPDATE before 只含 label/type/connectionId/files 子集，auditMiddleware before 快照是整行含 payload 密文 ~KB 级膨胀）；揭示响应含机密明文，SENSITIVE_FIELDS 只挡 password 一个键（key/pem/content/connectionString/passphrase 会泄漏进 after 快照）；FILE_DOWNLOAD 响应是 Buffer 流无 envelope。触发点=spec 表格钦定「成功」口径，403 failure 不落行对齐 adminRoutes export 403 先例。备选：扩 SENSITIVE_FIELDS+扩 RESOURCE_MODELS（成本高且 detail 形状仍不达标）。
+- 决策：上传走 base64 JSON + 专属 express.json parser 预挂（server.ts 全局 parser 之前）。理由：项目零 multipart 依赖（禁 pnpm install），admin/import base64 JSON 先例同构。parser limit 140mb（100MB 硬顶 base64 膨胀 1.33x + JSON 壳余量）。
+- 决策：payload 列存 JSON.stringify(CredentialPayload 判别联合对象)（含 type 判别字段），揭示响应直接返回解析对象。
+- 决策：凭据路由嵌套挂载 /api/v1/projects/:id/credentials（Router({mergeParams:true})），复用 projectRoleMiddleware 现有 baseUrl includes('projects') → params.id 分支，零改动中间件。
+- 决策：新增错误码 CRED_002(404 凭据不存在)/CRED_003(404 文件不存在)，对齐 CONN_002 编号惯例。
+
+### Open Questions（批次 A 交 lead/用户）
+- **归档项目凭据写禁制缺口**：archivedWriteGate 是连接专用（查 connection 表），挂凭据路由会静默失效（credentialId 恒查不到→next 放行），已移除挂载。spec/design/tasks 均未提凭据域归档门——是否需要凭据版 gate（一致性 vs 最简）交裁决。当前语义：归档项目凭据仍可写（projectRole 权限门照常）。
+- **dev.db migration 未应用**：库被并行 dev 栈锁，migration SQL 文件已生成（20261228091339_add_credential_vault）待应用 + prisma generate（query_engine dll 被并行进程持有 EPERM）。已请求 lead 协调验证窗口。
+
+## [2026-12-28] 批次 B：凭据保管库前端（add-credential-vault tasks 3.1–3.6）
+
+**Design decisions**
+- [2026-12-28] 决策：域类型直接消费批次 A 已 build 的 shared 契约（CredentialDetail/payload 判别联合/Create·UpdateCredentialRequest），credentialQueries.ts 只补 hooks + XHR 上传 + fetch 下载。理由：spec 决策 7「域类型一律用 shared」+ 并行实施中 A 恰好落地（开工时还没有，先自建后切换）。备选：frontend 自建类型批次 C 迁 shared（双源漂移，弃）
+- [2026-12-28] 决策：凭据列表一源两用——GET /credentials?projectId= 全量后客户端分派（connectionId 空 = 凭据 tab / 匹配 = chip 行），非分页 data 壳。理由：项目内凭据管理数据量级 + UI 无分页控件（原型）。备选：两个端点（联调面翻倍）
+- [2026-12-28] 决策：chip 数据客户端分派而非独立端点，App 内 credentialsForConnection(connectionId) 过滤。理由：同上，一源两用
+- [2026-12-28] 决策：类型切换清空 per-type 机密字段、保留 label/挂靠。理由：spec「切换不留旧类型已填值」的原型实机行为即如此（原型只重排字段区，顶部名称保留）；机密字段是 per-type 专属，保留无意义
+- [2026-12-28] 决策：编辑态机密留空 = 请求省略 payload 键（保持原密文）。理由：对齐 ConnectionModal 密码「留空不变」先例
+- [2026-12-28] 决策：揭示「隐藏」后再次点「揭示」= 新揭示动作（重新 confirm + 调端点落新审计行）。理由：原型同交互 + spec「每次揭示一条审计」；隐藏仅遮罩
+- [2026-12-28] 决策：本地预检上限走 fileLimitMb prop（可选），App 不传 = 缺省不预检，靠后端 422 兜底转 amber。理由：settings GET 是 admin 门（非 admin 403），前端读不到上限值；双层（预检 + 422 兜底）已覆盖 AC15 交互。备选：假设成员可读 settings 端点（自创契约，联调劈叉风险）
+- [2026-12-28] 决策：新建态文件区不可用（提示「保存凭据后可上传文件」）。理由：文件端点需 credentialId，先保存再编辑上传
+- [2026-12-28] 决策：挂靠下拉列项目内连接（全量底表过滤），不受搜索过滤影响。理由：挂靠选项集应稳定
+
+**Deviations**
+- 凭据 tab 新建按钮放面板 toolbar（原型在 App header 右侧）。理由：内聚面板、不动 header 布局；AC14 只要求「新建入口」存在
+- 任务纪律「每任务号一 commit」调整为 3 个 commit（3.1–3.4 代码一个 / 3.5 一个 / 3.6 一个）。理由：3.1–3.4 交叉于同一批文件（App.tsx 单文件承载双 tab+chips+Modal 宿主），hunk 手术在 CRLF Windows 环境风险大；文件所有权=commit 边界纪律
+
+**Tradeoffs**
+- 揭示后「隐藏→再揭示」重复调端点 = 重复审计行：接受。每次显式揭示动作一条审计符合 spec 口径，且与原型交互一致
+- CredentialsPanel 恒显「项目通用」挂靠徽章（恒值列）：接受，对齐原型 cred-table；连接名映射分支经测试验证不可达后已删（死代码）
+- CREDENTIAL_TYPE_ICONS 放 constants.ts（.ts 文件含组件引用）而非 Icons.tsx：react-refresh only-export-components 规则约束 tsx 文件，constants.ts 不受限
+
+**Open questions**
+- [ ] 端点 URL 为前端起草（/credentials?projectId= / POST /credentials/:id/files / GET .../files/:id/download / POST .../reveal），批次 C 联调对齐后端真实路由
+- [ ] fileLimitMb 预检来源：批次 C 若接 settings GET（admin 视角）或后端提供成员可读上限端点，在 App 传入即可，Modal 已就绪
+- [ ] useCredentials 响应形状（data 壳数组 vs 分页）需联调确认
+- [ ] 编辑中途上传/移除文件即时生效不随「取消」回滚（文件端点直连语义），审查时确认接受度
+
+## [2026-12-28] 批次 B 审查关卡 B 修复（needs-rework → 已修，commit 544daad）
+
+**Design decisions**
+- [2026-12-28] 决策：端点契约以批次 A 工作树实现为准（嵌套 /projects/:id/credentials + base64 JSON 上传 + 下载无 /download 后缀），hooks 变量参数携 projectId。理由：审查 B1 实锤联调必 100% 不可用；「契约锚点从实现形状推导」惯例的正向应用（全绿 mock 测试掩盖了错位——mock 的恰是错误层）
+- [2026-12-28] 决策：编辑态类型 tile 全 disabled + aria-disabled + title 提示（B2）。理由：UpdateCredentialRequest 无 type 字段，改 type 静默无效；后端另行加 payload.type===current.type 双保险（lead 知会）
+- [2026-12-28] 决策：揭示后空值字段「（未设置）」+ 无揭示钮（M4）泛化到全部类型（PRIVATE_KEY 无口令同样受益），不特判 CLIENT_PACKAGE
+
+**Deviations**
+- 无（按修复单逐条落）
+
+**Tradeoffs**
+- 上传进度语义变为 base64 body 字节（≈133% 文件字节）：可接受，仍是真进度非假进度条；浏览器侧无「解码后字节」进度概念
+- M6 方向键导航未做完整 roving tabindex 状态机（focus 转移 + tabIndex 切换即满足审查要求）
+
+**Open questions**
+- [x] ~~端点 URL 为前端起草~~ ✅ 已消解（审查 B1 对齐批次 A 实现为准）
+- [x] ~~useCredentials 响应形状需联调确认~~ ✅ 已消解（后端 listCredentials = { success, data: CredentialDetail[] } data 壳数组，与前端假设一致）
+- [ ] fileLimitMb 预检来源不变（后端 maxMb 端点在 /admin/settings/credential-file-max admin 门，批次 C 决定是否接 App）
+- [ ] 编辑中途上传/移除文件即时生效不随「取消」回滚——审查未提异议，视为接受
+
+### 批次 A 落盘记忆（供审查关卡 A 与后续批次）
+- **Express 5 app.use 参数路径坑（新）**：`app.use('/路径/:参数', middleware)` 的参数段永不匹配（pillarjs/router 对 use 路径仅前缀匹配）——大 body 专属 parser 必须函数式条件挂载（正则判 req.path）。已被 25MB 真实 body 集成测试抓出（413 假故障假绿链），静态断言锁死形态。
+- **Prisma Bytes Uint8Array 陷阱**：driver adapter 下 Prisma 读出的 Bytes 是 Uint8Array 非 Buffer——`toString('utf8')` 语义变为数字 CSV（decryptBuffer 下载 500 实锤）；Buffer.isBuffer 分支 + 零拷贝 Buffer.from(data.buffer, byteOffset, byteLength) 兜底。
+- **审计程序化落行**：揭示/下载响应含机密或为二进制流，auditMiddleware envelope 通道会把机密塞进 detail.after——对齐 adminRoutes.writeSystemAudit 先例，service 导出 writeCredentialAudit。
+- **worker_threads 内存探针干扰**：vitest threads 池下 process.memoryUsage().heapUsed > rss 倒挂（isolate 统计口径），OOM 排查时探针读数不可靠；独立 node 脚本复现是干净的判据。
+- **supertest 大 body 假故障链**：send 大 JSON 串 heap 放大 ~870MB/次（fast-safe-stringify），141MB 直接 OOM/RST/超时三连——大 body 用 http.request + listen(0) + Connection: close 配方（server.close 回调等 keep-alive 连接，helper 里 return 前必须 await close——死代码 return-后-await 坑）。
