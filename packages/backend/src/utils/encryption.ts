@@ -59,3 +59,50 @@ export function decrypt(encrypted: string): string {
 
   throw new Error(`不支持的加密版本: ${version}`);
 }
+
+// ─── 二进制变体（凭据保管库 spec §4.3，硬前置——文件管线之前）───
+
+/**
+ * 二进制加密：输出形态锁死 = v1 四段 base64 串的 UTF-8 字节（带 v1: ASCII 前缀）入 Bytes 列。
+ * 同 ALGORITHM/IV_LENGTH/同一 getKey()，与文本版 encrypt() 同构。
+ */
+export function encryptBuffer(data: Buffer): Buffer {
+  const iv = crypto.randomBytes(IV_LENGTH);
+  const cipher = crypto.createCipheriv(ALGORITHM, getKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(data), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  const payload = `${ENCRYPTION_VERSION}:${iv.toString('base64')}:${encrypted.toString('base64')}:${authTag.toString('base64')}`;
+  return Buffer.from(payload, 'utf8');
+}
+
+/**
+ * 二进制解密：解析路径与文本版同构（split(':') + KEY_OLD 降级重试）。
+ * 关键差异：final() **不带 utf8 编码**——现有 decrypt() 以 utf8 收尾，二进制直接复用会字节损坏。
+ */
+export function decryptBuffer(data: Buffer): Buffer {
+  const parts = data.toString('utf8').split(':');
+  const version = parts[0];
+
+  if (version === ENCRYPTION_VERSION) {
+    const [, ivB64, ctB64, tagB64] = parts;
+    const iv = Buffer.from(ivB64!, 'base64');
+    const ciphertext = Buffer.from(ctB64!, 'base64');
+    const authTag = Buffer.from(tagB64!, 'base64');
+
+    try {
+      const decipher = crypto.createDecipheriv(ALGORITHM, getKey(), iv);
+      decipher.setAuthTag(authTag);
+      return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    } catch {
+      const oldKey = getOldKey();
+      if (oldKey) {
+        const decipher = crypto.createDecipheriv(ALGORITHM, oldKey, iv);
+        decipher.setAuthTag(authTag);
+        return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+      }
+      throw new Error('解密失败：密钥不匹配');
+    }
+  }
+
+  throw new Error(`不支持的加密版本: ${version}`);
+}
