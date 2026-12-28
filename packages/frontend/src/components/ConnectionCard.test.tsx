@@ -389,4 +389,13 @@ describe('ConnectionCard 附加凭据 chip 行（批次 B）', () => {
     expect(screen.queryByText(/^\+\d+$/)).not.toBeInTheDocument();
     expect(screen.queryByText('收起')).not.toBeInTheDocument();
   });
+
+  it('chip 行位于 tag 行之后（DOM 顺序断言，审查 M7）', () => {
+    renderCard({ credentials: [chipCred('k1', '凭据A')] });
+
+    const tag = screen.getByText('#生产环境');
+    const chip = screen.getByTitle('凭据A · 账号密码对');
+    // DOCUMENT_POSITION_FOLLOWING：chip 在 tag 的后文位置
+    expect(tag.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

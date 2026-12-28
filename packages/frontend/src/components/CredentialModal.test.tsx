@@ -156,7 +156,7 @@ describe('CredentialModal（批次 B：六类模板 + 揭示流 + viewer 视角 
     // 全部机密字段一次显形（凭据级粒度）+ toast
     expect(await screen.findByText('S3cret!')).toBeInTheDocument();
     expect(await screen.findByText('本次揭示已记录审计日志')).toBeInTheDocument();
-    expect(revealMock).toHaveBeenCalledWith('cred-1');
+    expect(revealMock).toHaveBeenCalledWith({ projectId: 'p1', credentialId: 'cred-1' });
     // 已揭示态行内审计提示
     expect(screen.getByText(/已揭示 · 本次操作已记录审计日志/)).toBeInTheDocument();
   });
@@ -230,7 +230,7 @@ describe('CredentialModal（批次 B：六类模板 + 揭示流 + viewer 视角 
     expect(await screen.findByText(/确定删除凭据「服务器 root 账号」吗/)).toBeInTheDocument();
     await events.click(screen.getByRole('button', { name: '确认删除' }));
 
-    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('cred-1'));
+    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith({ projectId: 'p1', credentialId: 'cred-1' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
@@ -252,7 +252,7 @@ describe('CredentialModal（批次 B：六类模板 + 揭示流 + viewer 视角 
     expect(screen.getByText('https://example.com/dl.zip')).toBeInTheDocument();
 
     await events.click(screen.getByRole('button', { name: /下载/ }));
-    await waitFor(() => expect(downloadMock).toHaveBeenCalledWith('cred-1', expect.objectContaining({ id: 'f1' })));
+    await waitFor(() => expect(downloadMock).toHaveBeenCalledWith('p1', 'cred-1', expect.objectContaining({ id: 'f1' })));
   });
 
   it('客户端包编辑态：本地预检超限 → amber 拦截 + 聚焦下载链接字段（AC15）', async () => {
@@ -309,7 +309,7 @@ describe('CredentialModal（批次 B：六类模板 + 揭示流 + viewer 视角 
     await events.upload(screen.getByLabelText('选择要上传的文件'), file);
 
     await waitFor(() =>
-      expect(uploadMock).toHaveBeenCalledWith(expect.objectContaining({ credentialId: 'cred-1' })),
+      expect(uploadMock).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', credentialId: 'cred-1' })),
     );
     expect(await screen.findByText('driver.msi')).toBeInTheDocument();
     expect(screen.getByText('2 KB')).toBeInTheDocument();
@@ -339,7 +339,7 @@ describe('CredentialModal（批次 B：六类模板 + 揭示流 + viewer 视角 
     expect(await screen.findByText(/确定从凭据中移除文件「old.exe」吗/)).toBeInTheDocument();
     await events.click(screen.getByRole('button', { name: '确认移除' }));
 
-    await waitFor(() => expect(deleteFileMock).toHaveBeenCalledWith({ credentialId: 'cred-1', fileId: 'f1' }));
+    await waitFor(() => expect(deleteFileMock).toHaveBeenCalledWith({ projectId: 'p1', credentialId: 'cred-1', fileId: 'f1' }));
     await waitFor(() => expect(screen.queryByText('old.exe')).not.toBeInTheDocument());
   });
 
@@ -357,5 +357,69 @@ describe('CredentialModal（批次 B：六类模板 + 揭示流 + viewer 视角 
     expect(screen.getByText('pp')).toBeInTheDocument();
     // 两个机密行只触发一次揭示请求（凭据级粒度）
     expect(revealMock).toHaveBeenCalledTimes(1);
+  });
+
+  // ── 审查关卡 B 修复验证 ──
+
+  it('B2：编辑态类型 tile 禁用 + 不可变更提示；新建态可选', async () => {
+    const events = userEvent.setup();
+    const { unmount } = renderModal({ editing: credDetail() });
+    await events.click(screen.getByRole('button', { name: /编辑/ }));
+
+    const tiles = screen.getAllByRole('radio');
+    expect(tiles.length).toBe(6);
+    for (const tile of tiles) expect(tile).toBeDisabled();
+    expect(screen.getByText(/类型创建后不可变更/)).toBeInTheDocument();
+    unmount();
+
+    // 新建态：全部 tile 可用
+    renderModal({ editing: null });
+    for (const tile of screen.getAllByRole('radio')) expect(tile).not.toBeDisabled();
+  });
+
+  it('M1：PRIVATE_KEY 编辑态只填口令不填 PEM → 阻断保存（口令静默未改防线）', async () => {
+    const onSave = vi.fn().mockResolvedValue(credDetail({ type: 'PRIVATE_KEY' }));
+    const events = userEvent.setup();
+    renderModal({ editing: credDetail({ type: 'PRIVATE_KEY' }), onSave });
+
+    await events.click(screen.getByRole('button', { name: /编辑/ }));
+    await events.type(screen.getByLabelText(/私钥口令/), 'new-passphrase');
+    await events.click(screen.getByRole('button', { name: /保存/ }));
+
+    expect(await screen.findByText('修改口令需连同私钥内容一并填写')).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('M4：揭示后空值字段（如客户端包未设密码）显「（未设置）」且不再出揭示钮（不白耗审计行）', async () => {
+    revealMock.mockResolvedValue({ type: 'CLIENT_PACKAGE' } satisfies CredentialPayload);
+    const events = userEvent.setup();
+    renderModal({ editing: credDetail({ type: 'CLIENT_PACKAGE', label: 'ACME VPN 客户端' }) });
+
+    await events.click(screen.getByRole('button', { name: /揭示/ }));
+    await events.click(await screen.findByRole('button', { name: '确认揭示' }));
+
+    expect(await screen.findByText('（未设置）')).toBeInTheDocument();
+    // 审计提示在位但该机密行不再有揭示/隐藏按钮
+    expect(screen.queryByRole('button', { name: /揭示/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /隐藏/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/已揭示 · 本次操作已记录审计日志/)).toBeInTheDocument();
+  });
+
+  it('M8：保存请求挂起期间 X 与遮罩关闭被守卫拦下，完成后正常关闭', async () => {
+    let resolveSave!: (v: CredentialDetail) => void;
+    const onSave = vi.fn().mockImplementation(() => new Promise<CredentialDetail>((res) => { resolveSave = res; }));
+    const onClose = vi.fn();
+    const events = userEvent.setup();
+    renderModal({ editing: null, onSave, onClose });
+
+    await events.type(screen.getByLabelText(/凭据名称/), '守卫用例');
+    await events.type(screen.getByLabelText(/^密码/), 'p');
+    await events.click(screen.getByRole('button', { name: /保存/ }));
+    // 保存中：X 点击不关闭
+    await events.click(screen.getByRole('button', { name: '关闭' }));
+    expect(onClose).not.toHaveBeenCalled();
+
+    resolveSave(credDetail());
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 });

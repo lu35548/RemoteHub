@@ -168,7 +168,7 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
       confirmText: '确认揭示',
       onConfirm: async () => {
         try {
-          const payload = await revealMutation.mutateAsync(editing.id);
+          const payload = await revealMutation.mutateAsync({ projectId, credentialId: editing.id });
           setRevealedPayload(payload);
           toast('info', '已揭示明文', '本次揭示已记录审计日志');
         } catch (err) {
@@ -201,7 +201,7 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
     setOverLimit(null);
     setUploadPct(0);
     try {
-      const saved = await uploadCredentialFile({ credentialId: editing.id, file, onProgress: setUploadPct });
+      const saved = await uploadCredentialFile({ projectId, credentialId: editing.id, file, onProgress: setUploadPct });
       setFiles((prev) => [...prev, saved]);
       toast('success', '上传成功', `${saved.filename} (${formatSize(saved.size)}) 已入库`);
     } catch (err) {
@@ -223,7 +223,7 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
       confirmText: '确认移除',
       onConfirm: async () => {
         try {
-          await deleteFileMutation.mutateAsync({ credentialId: editing.id, fileId: f.id });
+          await deleteFileMutation.mutateAsync({ projectId, credentialId: editing.id, fileId: f.id });
           setFiles((prev) => prev.filter((x) => x.id !== f.id));
           toast('success', '已移除', `文件「${f.filename}」已删除`);
         } catch (err) {
@@ -236,7 +236,7 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
   const handleDownload = async (f: CredentialFileMeta) => {
     if (!editing) return;
     try {
-      await downloadCredentialFile(editing.id, f);
+      await downloadCredentialFile(projectId, editing.id, f);
       toast('success', '开始下载', `${f.filename} 已开始下载`);
     } catch (err) {
       toast('error', '下载失败', errMsg(err as { message?: string }, '文件下载失败，请重试'));
@@ -247,6 +247,12 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
   const handleSave = async () => {
     if (!form.label.trim()) {
       toast('error', '保存失败', '凭据名称不能为空');
+      return;
+    }
+    // M1（审查 B）：PRIVATE_KEY 只填口令不填 PEM → buildPayload 返 null → 口令静默未改但提示成功；
+    // 阻断并要求整组提交（payload 整包加密模型下单字段增量更新不存在）
+    if (form.type === 'PRIVATE_KEY' && !isNew && form.secretPassphrase && !form.secretPem) {
+      toast('error', '保存失败', '修改口令需连同私钥内容一并填写');
       return;
     }
     const payload = buildPayload(form);
@@ -260,7 +266,7 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
     }
     setIsSaving(true);
     try {
-      await onSave(
+      await onSave( // prettier-ignore
         isNew
           ? { // 新建：完整 CreateCredentialRequest（payload 已由上方校验保证非空）
             projectId,
@@ -279,7 +285,7 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
             notes: form.notes || null,
             downloadUrl: form.downloadUrl || null,
             ...(payload !== null ? { payload } : {}),
-          },
+          } as CreateCredentialRequest | UpdateCredentialRequest,
         isNew ? undefined : editing!.id,
       );
       onClose();
@@ -288,6 +294,11 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
     } finally {
       setIsSaving(false);
     }
+  };
+
+  /** M8：保存中禁 X 与遮罩关闭（Modal 遮罩 onClick 与 X 按钮共用此守卫） */
+  const guardedClose = () => {
+    if (!isSaving) onClose();
   };
 
   const handleDelete = () => {
@@ -300,7 +311,7 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
       confirmText: '确认删除',
       onConfirm: async () => {
         try {
-          await deleteMutation.mutateAsync(editing.id);
+          await deleteMutation.mutateAsync({ projectId, credentialId: editing.id });
           toast('success', '已删除', `凭据「${editing.label}」已删除`);
           onClose();
         } catch (err) {
@@ -320,14 +331,17 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
     </div>
   );
 
-  /** 机密行：未揭示显示 •••• + 揭示入口（仅 editor+ 渲染，AC1）；揭示后显形 + 审计提示（AC12） */
+  /** 机密行（审查 M4）：未揭示 = •••• + 揭示入口（仅 editor+ 渲染，AC1）；揭示后有值显形 + 审计提示（AC12），
+   * 揭示后空值（如 CLIENT_PACKAGE 未设密码/PRIVATE_KEY 无口令）= 「（未设置）」且不再出揭示钮（不白耗审计行） */
   const secretRow = (label: string, value: string | undefined) => {
-    const shown = revealedPayload !== null && !!value;
+    const revealed = revealedPayload !== null;
+    const shown = revealed && !!value;
+    const unset = revealed && !value; // 揭示后确认无值：不再提供揭示入口（M4 不白耗审计行）
     return (
       <div className="bg-slate-950/50 border border-white/5 rounded-lg px-3 py-2.5">
         <div className="flex items-center justify-between mb-1">
           <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">{label}</span>
-          {canEdit && (
+          {canEdit && !unset && (
             shown ? (
               <button type="button" onClick={() => setRevealedPayload(null)} className="flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-slate-200 px-2 py-0.5 rounded-md hover:bg-white/5 transition-colors">
                 <EyeOff size={12} /> 隐藏
@@ -340,7 +354,7 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
           )}
         </div>
         <div className={`text-sm break-all font-mono ${shown ? 'text-emerald-300' : 'text-slate-400 select-none'}`}>
-          {shown ? value : '••••••••••••'}
+          {shown ? value : revealed ? '（未设置）' : '••••••••••••'}
         </div>
         {revealedPayload !== null && (
           <div className="flex items-center gap-1 text-[10px] text-slate-500 mt-1.5">
@@ -483,9 +497,13 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
         </select>
       </div>
 
-      {/* 类型选择器：flex-wrap 自适应（禁 overflow-hidden 静默裁切——协议网格裁切教训内化） */}
+      {/* 类型选择器：flex-wrap 自适应（禁 overflow-hidden 静默裁切——协议网格裁切教训内化）。
+          B2（审查）：UpdateCredentialRequest 契约无 type 字段 → 编辑态锁死类型（payload.type 与列 type 脏错位防线） */}
       <div className="space-y-2">
-        <span className="text-sm font-medium text-slate-300 block">凭据类型</span>
+        <span className="text-sm font-medium text-slate-300 block">
+          凭据类型
+          {!isNew && <span className="ml-2 text-[10px] font-normal text-slate-500">类型创建后不可变更，如需变更请删除重建</span>}
+        </span>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="凭据类型">
           {(Object.keys(CREDENTIAL_TYPE_META) as CredentialFormState['type'][]).map((t) => {
             const Icon = CREDENTIAL_TYPE_ICONS[t];
@@ -496,9 +514,11 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={selected}
+                aria-disabled={!isNew}
                 onClick={() => handleTypeChange(t)}
-                disabled={isSaving}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-left border transition-all min-w-[150px] flex-1 ${selected ? 'bg-indigo-500/10 border-indigo-500 shadow-[0_0_10px_rgba(99,102,241,0.2)]' : 'bg-slate-900 border-slate-700 hover:border-slate-500'}`}
+                disabled={isSaving || !isNew}
+                title={!isNew ? '类型创建后不可变更，如需变更请删除重建' : undefined}
+                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-left border transition-all min-w-[150px] flex-1 ${selected ? 'bg-indigo-500/10 border-indigo-500 shadow-[0_0_10px_rgba(99,102,241,0.2)]' : 'bg-slate-900 border-slate-700'} ${!isNew ? 'cursor-not-allowed opacity-60' : 'hover:border-slate-500'}`}
               >
                 <span className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${selected ? 'bg-indigo-500/20 text-indigo-300' : 'bg-slate-800 text-slate-400'}`}>
                   <Icon size={16} />
@@ -617,7 +637,7 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
   const TypeIcon = CREDENTIAL_TYPE_ICONS[editing?.type ?? form.type];
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="max-w-2xl">
+    <Modal isOpen={isOpen} onClose={guardedClose} className="max-w-2xl">
       <div className="flex items-center gap-3 px-6 pt-5">
         <div className="w-10 h-10 rounded-xl bg-slate-800 border border-white/10 flex items-center justify-center flex-shrink-0 text-indigo-300">
           <TypeIcon size={19} />
@@ -631,7 +651,7 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
             <span>{typeLabel}</span>
           </div>
         </div>
-        <button type="button" onClick={onClose} aria-label="关闭" className="p-2 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
+        <button type="button" onClick={guardedClose} aria-label="关闭" className="p-2 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
           <X size={16} />
         </button>
       </div>

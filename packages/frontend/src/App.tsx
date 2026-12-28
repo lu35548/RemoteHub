@@ -197,7 +197,7 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
     try {
       const detail = await queryClient.fetchQuery({
         queryKey: ['credentials', 'detail', item.id],
-        queryFn: () => api.get<CredentialDetail>(`/credentials/${item.id}`),
+        queryFn: () => api.get<CredentialDetail>(`/projects/${item.projectId}/credentials/${item.id}`),
       });
       setActiveCredential(detail);
       setIsCredentialModalOpen(true);
@@ -215,7 +215,7 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
    * labelWarning = 同挂靠重名软警告（spec §3.5 非阻断），保存成功后向用户透出 */
   const handleSaveCredential = async (data: CreateCredentialRequest | UpdateCredentialRequest, editingId?: string) => {
     const saved = editingId
-      ? await updateCredentialMutation.mutateAsync({ id: editingId, data: data as UpdateCredentialRequest })
+      ? await updateCredentialMutation.mutateAsync({ projectId: activeProjectId!, credentialId: editingId, data: data as UpdateCredentialRequest })
       : await createCredentialMutation.mutateAsync(data as CreateCredentialRequest);
     toast('success', '保存成功', `凭据「${saved.label}」已加密入库`);
     if (saved.labelWarning) toast('info', '重名提示', saved.labelWarning);
@@ -610,19 +610,34 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
           </div>
         </header>
 
-        {/* 项目容器页双 tab（spec §6.1 A1 拍板）：仅项目视图渲染；全局视图无凭据维度 */}
+        {/* 项目容器页双 tab（spec §6.1 A1 拍板）：仅项目视图渲染；全局视图无凭据维度。
+            M6（审查）：id/aria-controls 面板关联 + 左右方向键切换；M5：连接计数 = 服务端 total（非页内分组数） */}
         {activeProjectId && (
           <div className="px-4 md:px-8 border-b border-slate-800/50">
-            <nav className="flex gap-6" role="tablist" aria-label="项目工作台">
+            <nav
+              className="flex gap-6"
+              role="tablist"
+              aria-label="项目工作台"
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                e.preventDefault();
+                const next = activeTab === 'connections' ? 'credentials' : 'connections';
+                setActiveTab(next);
+                document.getElementById(`project-tab-${next}`)?.focus();
+              }}
+            >
               {([
-                ['connections', '连接', hosts.length + vpns.length],
+                ['connections', '连接', connectionsPage?.pagination.total ?? 0],
                 ['credentials', '凭据', credentialsList.length],
               ] as const).map(([tab, label, count]) => (
                 <button
                   key={tab}
+                  id={`project-tab-${tab}`}
                   type="button"
                   role="tab"
                   aria-selected={activeTab === tab}
+                  aria-controls={tab === 'credentials' ? 'panel-credentials' : 'panel-connections'}
+                  tabIndex={activeTab === tab ? 0 : -1}
                   onClick={() => setActiveTab(tab)}
                   className={`flex items-center gap-2 py-3 text-sm font-medium border-b-2 -mb-px transition-colors ${activeTab === tab ? 'text-blue-400 border-blue-400' : 'text-slate-400 border-transparent hover:text-slate-200'}`}
                 >
@@ -673,7 +688,7 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
         <div className="flex-1 overflow-y-auto px-4 py-6 md:p-8 custom-scrollbar scroll-smooth">
           {/* 项目容器页凭据 tab（spec §6.1）：通用凭据列表 + 新建入口（任务 3.1/AC14） */}
           {activeProjectId && activeTab === 'credentials' ? (
-            <div className="max-w-[1920px] mx-auto">
+            <div id="panel-credentials" role="tabpanel" aria-labelledby="project-tab-credentials" className="max-w-[1920px] mx-auto">
               <CredentialsPanel
                 credentials={credentialsList}
                 canEdit={canEditCredential}
@@ -695,7 +710,7 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
               <p className="text-sm opacity-60 mt-2">点击右上角新建按钮开始添加</p>
             </div>
           )}
-          <div className="max-w-[1920px] mx-auto space-y-10">
+          <div id="panel-connections" role="tabpanel" aria-labelledby="project-tab-connections" className="max-w-[1920px] mx-auto space-y-10">
             {vpns.length > 0 && (
               <section className="animate-in fade-in slide-in-from-bottom-4 duration-500">
                 {activeProjectId && (

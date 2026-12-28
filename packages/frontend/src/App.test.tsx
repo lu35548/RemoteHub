@@ -43,6 +43,20 @@ const projectMutations = vi.hoisted(() => ({
 }));
 
 // mock 数据层：useMe 返回 admin，列表 hooks 返回扁平分页 body（真实运行时形状，T4 教训）
+// 凭据保管库批次 B：App 消费的凭据 hooks 边界 mock（factory 键集须覆盖 App + CredentialModal 的
+// 全部运行时导入——缺 key 炸 "No export defined on the mock"）
+const credMocks = vi.hoisted(() => ({ createAsync: vi.fn(), updateAsync: vi.fn() }));
+vi.mock('./api/credentialQueries', () => ({
+  useCredentials: vi.fn(() => ({ data: [], isPending: false })),
+  useCreateCredential: vi.fn(() => ({ mutateAsync: credMocks.createAsync })),
+  useUpdateCredential: vi.fn(() => ({ mutateAsync: credMocks.updateAsync })),
+  useRevealCredential: vi.fn(() => ({ mutateAsync: vi.fn() })),
+  useDeleteCredential: vi.fn(() => ({ mutateAsync: vi.fn() })),
+  useDeleteCredentialFile: vi.fn(() => ({ mutateAsync: vi.fn() })),
+  uploadCredentialFile: vi.fn(),
+  downloadCredentialFile: vi.fn(),
+}));
+
 vi.mock('./api/queries', () => ({
   useMe: vi.fn(() => ({ data: { id: 'u1', username: 'admin', nickname: '管理员', role: 'admin', isActive: true, lastActiveAt: null, createdAt: '2026-01-01' }, isPending: false, isError: false })),
   // #49 捕获 page/pageSize 实参（底表恒 page=1；展示受控翻页）；C4 后底表 pageSize 500
@@ -624,5 +638,25 @@ describe('#48 项目管理增强(归档/复制/转让/归档视图)', () => {
     fireEvent.click(screen.getByRole('button', { name: '恢复 已归档项目' }));
     await waitFor(() => expect(projectMutations.restoreAsync).toHaveBeenCalledWith('p-arch'));
     expect(await screen.findByText('项目已恢复')).toBeInTheDocument();
+  });
+});
+
+// ── 项目容器页双 tab（凭据保管库批次 B，AC14 + 审查 M7）──
+describe('项目容器页双 tab（凭据保管库批次 B）', () => {
+  it('全局视图无 tab；选中项目出双 tab（连接选中）；切凭据后再切项目 → 重置回连接 tab（M7）', async () => {
+    state.projects = [
+      { id: 'p1', name: '默认项目', createdBy: { id: 'u1', nickname: '管理员' }, updatedBy: { id: 'u1', nickname: '管理员' }, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+      { id: 'p2', name: '第二项目', createdBy: { id: 'u1', nickname: '管理员' }, updatedBy: { id: 'u1', nickname: '管理员' }, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+    ];
+    const events = userEvent.setup();
+    renderApp();
+
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    await events.click(screen.getByText('默认项目'));
+    expect(screen.getByRole('tab', { name: /连接/ })).toHaveAttribute('aria-selected', 'true');
+    await events.click(screen.getByRole('tab', { name: /凭据/ }));
+    expect(screen.getByRole('tab', { name: /凭据/ }).getAttribute('aria-selected')).toBe('true');
+    await events.click(screen.getByText('第二项目'));
+    expect(screen.getByRole('tab', { name: /连接/ }).getAttribute('aria-selected')).toBe('true');
   });
 });
