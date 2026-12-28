@@ -19,16 +19,16 @@
 
 ## 3. 批次 B：前端（implementer B，与 A 并行）
 
-- [ ] 3.1 项目容器页：选中项目 → 主区双 tab（连接 N / 凭据 M），凭据 tab 列表 + 新建入口
-- [ ] 3.2 连接卡片 chip 行：tag 行后、1~3 全显 + `+N` 折叠、点击开二级 Modal
-- [ ] 3.3 凭据 Modal：六类模板表单切换（切换不留旧值）、查看/编辑、揭示流（弹框确认含审计提示 → 凭据级一次揭示 + toast）、viewer 视角（无揭示入口 + lock 提示）
-- [ ] 3.4 客户端包文件区：真上传（进度/失败反馈）、超限 amber 拦截聚焦下载链接字段、文件列表下载
-- [ ] 3.5 审计 label 映射同步：`AUDIT_ACTION_LABELS` / `AUDIT_RESOURCE_LABELS` 补 `CREDENTIAL_*` / `'credential'`（**依赖 1.1 的 shared 词表已 build**，对齐测试必须绿）
-- [ ] 3.6 组件测试 + 前端全量测试绿 + lint 绿；报告 AC 前端覆盖对照
+- [x] 3.1 项目容器页：选中项目 → 主区双 tab（连接 N / 凭据 M），凭据 tab 列表 + 新建入口
+- [x] 3.2 连接卡片 chip 行：tag 行后、1~3 全显 + `+N` 折叠、点击开二级 Modal
+- [x] 3.3 凭据 Modal：六类模板表单切换（切换不留旧值）、查看/编辑、揭示流（弹框确认含审计提示 → 凭据级一次揭示 + toast）、viewer 视角（无揭示入口 + lock 提示）
+- [x] 3.4 客户端包文件区：真上传（进度/失败反馈）、超限 amber 拦截聚焦下载链接字段、文件列表下载
+- [x] 3.5 审计 label 映射同步：`AUDIT_ACTION_LABELS` / `AUDIT_RESOURCE_LABELS` 补 `CREDENTIAL_*` / `'credential'`（对齐测试 38 键动态对齐绿）
+- [x] 3.6 组件测试 + 前端全量测试绿 + lint 绿（405/405，tsc/lint 零错误）
 
 ## 4. 审查关卡 B（用户钦定，B 完成后必审）
 
-- [ ] 4.1 多维度审查（正确性/a11y/交互与原型一致性），major 必修后复验
+- [x] 4.1 初审 **needs-rework**（2 blocker：7 端点 URL/上传格式契约全量错位——全绿 mock 恰盖住错位层；编辑态类型切换脏数据通道；1 major + 6 minor）→ 修复 commit `544daad` → 复审 **pass**（8/8 fixed，proxy 复跑验证，3 条非阻断观察留档）
 
 ## 5. 批次 C：接线收口（依赖 A、B）
 
@@ -36,6 +36,7 @@
 - [ ] 5.2 #97 删除确认框凭据计数扩展（与 CONNECTION_DELETE 的 credentialCount 同源）
 - [ ] 5.3 VPN CUSTOM：连接表单选 CUSTOM 出客户端包引导提示（requiredVpnId 回归：现有 VpnDependency 测试全绿）
 - [ ] 5.4 备份恢复验收：AC11 备份→清库→恢复，凭据列表/揭示值/文件哈希三点对照
+- [ ] 5.5 真机上传链路走查（审查 B 残余风险）：FileReader→base64→140mb parser 全链真机过一遍——大文件上传成功 + 超限 422 amber 双路（前端无此集成测试，实机兜底）
 
 ## 6. 审查关卡 C + 终验
 
