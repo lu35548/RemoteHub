@@ -1,5 +1,19 @@
 # RemoteHub
 
+[![CI](https://img.shields.io/github/actions/workflow/status/lu35548/RemoteHub/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/lu35548/RemoteHub/actions/workflows/ci.yml)
+[![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white&style=flat-square)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white&style=flat-square)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black&style=flat-square)](https://react.dev/)
+[![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white&style=flat-square)](https://expressjs.com/)
+[![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?logo=prisma&logoColor=white&style=flat-square)](https://www.prisma.io/)
+[![SQLite](https://img.shields.io/badge/SQLite-WAL-003B57?logo=sqlite&logoColor=white&style=flat-square)](https://www.sqlite.org/)
+[![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white&style=flat-square)](https://vite.dev/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white&style=flat-square)](https://tailwindcss.com/)
+[![TanStack Query](https://img.shields.io/badge/TanStack_Query-5-FF4154?logo=tanstack&logoColor=white&style=flat-square)](https://tanstack.com/query)
+[![vitest](https://img.shields.io/badge/vitest-3-6E9F18?logo=vitest&logoColor=white&style=flat-square)](https://vitest.dev/)
+[![pnpm](https://img.shields.io/badge/pnpm-10-F6921E?logo=pnpm&logoColor=white&style=flat-square)](https://pnpm.io/)
+[![Docker Compose](https://img.shields.io/badge/Docker_Compose-2-2496ED?logo=docker&logoColor=white&style=flat-square)](https://docs.docker.com/compose/)
+
 企业级远程协作与管理平台:集中管理远程连接凭据(10+ 协议)与客户项目,内置 RBAC 权限、操作审计、实时通知、两步验证与自动备份。
 
 - 技术形态:pnpm monorepo(3 包)+ Docker Compose 部署
