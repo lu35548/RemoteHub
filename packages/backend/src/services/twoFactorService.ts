@@ -8,6 +8,7 @@
 //   四件套）+ admin 代解绑（事务三件套，不撤 session）；verify 成败/恢复码使用落审计（爆破可见性）。
 import crypto from 'node:crypto';
 import { prisma } from '../utils/prisma.js';
+import type { Prisma } from '@prisma/client';
 import { encrypt, decrypt } from '../utils/encryption.js';
 import { signAccessToken, generateRefreshToken, hashRefreshToken } from '../utils/jwt.js';
 import { createAppError } from '../utils/appError.js';
@@ -102,7 +103,8 @@ function writeRecoveryCodeUsedAudit(userId: string, remaining: number, ctx: MfaA
  * 恢复码命中时落 MFA_RECOVERY_CODE_USED 审计（含剩余数）。
  * 返回校验方式（totp/recovery），供登录成功行语义扩展；本函数不建 session、不签 token。
  */
-async function verifySecondFactor(
+async function verifySecondFactorTx(
+  tx: Prisma.TransactionClient,
   user: { id: string; username: string; totpSecret: string | null },
   input: { token?: string; recoveryCode?: string },
   ctx: MfaAuditContext = {},
@@ -117,8 +119,10 @@ async function verifySecondFactor(
     verified = totp.validate({ token: input.token, window: 1 }) !== null;
   }
   if (!verified && input.recoveryCode) {
-    // CAS 原子占用（RESET_001 同款守卫）：并发复用同码仅一个成功
-    const claimed = await prisma.twoFactorRecoveryCode.updateMany({
+    // CAS 原子占用（RESET_001 同款守卫）：并发复用同码仅一个成功。
+    // #68 F2：占用必须在业务事务内执行——事务任何一步失败（如 session 建立被回滚），
+    // 占用随事务一起回滚，恢复码不白耗（修复前占用在事务外，事务失败码已耗不还原）
+    const claimed = await tx.twoFactorRecoveryCode.updateMany({
       where: { userId: user.id, codeHash: hashRecoveryCode(input.recoveryCode), usedAt: null },
       data: { usedAt: new Date() },
     });
@@ -126,7 +130,7 @@ async function verifySecondFactor(
     viaRecovery = verified;
     if (verified) {
       // #59：恢复码使用事件可见性——哪个码被用不可见（hash 单向），剩余数走 details
-      const remaining = await prisma.twoFactorRecoveryCode.count({
+      const remaining = await tx.twoFactorRecoveryCode.count({
         where: { userId: user.id, usedAt: null },
       });
       writeRecoveryCodeUsedAudit(user.id, remaining, ctx);
@@ -210,9 +214,25 @@ export async function confirmMfaSetup(userId: string, secret: string, token: str
 export async function verifyMfa(userId: string, input: { token?: string; recoveryCode?: string }, ctx: MfaAuditContext = {}) {
   const user = await loadGuardedUser(userId, true);
 
-  let method: 'totp' | 'recovery';
   try {
-    ({ method } = await verifySecondFactor(user, input, ctx));
+    // #59：session 建立与双审计行同事务——session 成功而审计缺席=登录趋势漏计。
+    // #68 F2：第二因子校验（含恢复码占用）也并入同事务——任何一步失败全量回滚，
+    // 恢复码不白耗（修复前占用在事务外，session 事务失败时码已耗不还原）。
+    return await prisma.$transaction(async (tx) => {
+      const { method } = await verifySecondFactorTx(tx, user, input, ctx);
+      const refreshToken = generateRefreshToken();
+      await tx.session.create({
+        data: {
+          userId: user.id,
+          tokenHash: hashRefreshToken(refreshToken),
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      });
+      await tx.auditLog.create({ data: auditRowData(user.id, 'AUTH_LOGIN', ctx, method) });
+      await tx.auditLog.create({ data: auditRowData(user.id, 'MFA_VERIFY_SUCCESS', ctx, method) });
+      const accessToken = await signAccessToken(user.id);
+      return { accessToken, refreshToken, user: toUserPublic(user) };
+    });
   } catch (err) {
     // #59：二段失败落 MFA_VERIFY_FAILURE（爆破可见性核心行）。fire-and-forget：审计失败
     // 不改写业务错误（MFA_001 照抛）；ip 掩码/userAgent 截断与 auditMiddleware 行同形状。
@@ -232,22 +252,6 @@ export async function verifyMfa(userId: string, input: { token?: string; recover
       .catch((e: Error) => logger.error('MFA_VERIFY_FAILURE 审计落库失败（不传播）', { userId, error: e.message }));
     throw err;
   }
-
-  const accessToken = await signAccessToken(user.id);
-  const refreshToken = generateRefreshToken();
-  // #59：session 建立与双审计行同事务——session 成功而审计缺席=登录趋势漏计
-  await prisma.$transaction([
-    prisma.session.create({
-      data: {
-        userId: user.id,
-        tokenHash: hashRefreshToken(refreshToken),
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      },
-    }),
-    prisma.auditLog.create({ data: auditRowData(user.id, 'AUTH_LOGIN', ctx, method) }),
-    prisma.auditLog.create({ data: auditRowData(user.id, 'MFA_VERIFY_SUCCESS', ctx, method) }),
-  ]);
-  return { accessToken, refreshToken, user: toUserPublic(user) };
 }
 
 /**
@@ -259,12 +263,14 @@ export async function verifyMfa(userId: string, input: { token?: string; recover
  */
 export async function disableMfa(userId: string, input: { token?: string; recoveryCode?: string }, ctx: MfaAuditContext = {}) {
   const user = await loadGuardedUser(userId, true);
-  await verifySecondFactor(user, input, ctx);
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: userId }, data: { twoFactorEnabled: false, totpSecret: null } }),
-    prisma.twoFactorRecoveryCode.deleteMany({ where: { userId } }),
-    prisma.session.deleteMany({ where: { userId } }),
-  ]);
+  // #68 F2：再验证（含恢复码占用）与四件套同事务——占用 CAS 失败抛 MFA_001 全量回滚，
+  // 事务失败（如 session 撤销异常）占用同样回滚，恢复码不白耗
+  await prisma.$transaction(async (tx) => {
+    await verifySecondFactorTx(tx, user, input, ctx);
+    await tx.user.update({ where: { id: userId }, data: { twoFactorEnabled: false, totpSecret: null } });
+    await tx.twoFactorRecoveryCode.deleteMany({ where: { userId } });
+    await tx.session.deleteMany({ where: { userId } });
+  });
 }
 
 /**

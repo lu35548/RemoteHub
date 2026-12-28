@@ -212,6 +212,28 @@ describe('twoFactorService', () => {
       await expect(verifyMfa('user-1', { recoveryCode: 'ZZZZZ-ZZZZZ' })).rejects.toMatchObject({ code: 'MFA_001' });
       expect(prisma.session.create).not.toHaveBeenCalled();
     });
+    it('#68 F2 结构锁：恢复码占用发生在业务事务回调内（事务失败码不耗）', async () => {
+      (prisma.user.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(boundUser());
+      (prisma.twoFactorRecoveryCode.count as ReturnType<typeof vi.fn>).mockResolvedValue(9);
+      let inTx = false;
+      // 替身与原 factory 行为等价（数组/回调两态，tx=prismaMock），仅多记录执行期；残留后续用例无害
+      (prisma.$transaction as ReturnType<typeof vi.fn>).mockImplementation(async (arg: unknown) => {
+        if (typeof arg !== 'function') return Promise.all(arg as Promise<unknown>[]);
+        inTx = true;
+        try {
+          return await (arg as (tx: unknown) => unknown)(prisma);
+        } finally {
+          inTx = false;
+        }
+      });
+      const seen: boolean[] = [];
+      (prisma.twoFactorRecoveryCode.updateMany as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+        seen.push(inTx);
+        return { count: 1 };
+      });
+      await verifyMfa('user-1', { recoveryCode: 'ABCDE-FGHJK' });
+      expect(seen).toEqual([true]);
+    });
     it('TOTP 错但恢复码对 → 放行', async () => {
       (prisma.user.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(boundUser());
       const bad = wrongCode(SECRET);
@@ -283,6 +305,26 @@ describe('twoFactorService', () => {
         .find((c) => (c[0] as { data: { action: string } }).data.action === 'MFA_RECOVERY_CODE_USED');
       expect(usedCall).toBeDefined();
       expect((usedCall![0] as { data: { detail: string } }).data.detail).toBe(JSON.stringify({ remaining: 8 }));
+    });
+    it('#68 F2 结构锁：恢复码占用发生在业务事务回调内（事务失败码不耗）', async () => {
+      (prisma.user.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(boundUser());
+      let inTx = false;
+      (prisma.$transaction as ReturnType<typeof vi.fn>).mockImplementation(async (arg: unknown) => {
+        if (typeof arg !== 'function') return Promise.all(arg as Promise<unknown>[]);
+        inTx = true;
+        try {
+          return await (arg as (tx: unknown) => unknown)(prisma);
+        } finally {
+          inTx = false;
+        }
+      });
+      const seen: boolean[] = [];
+      (prisma.twoFactorRecoveryCode.updateMany as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+        seen.push(inTx);
+        return { count: 1 };
+      });
+      await disableMfa('user-1', { recoveryCode: 'ABCDE-FGHJK' });
+      expect(seen).toEqual([true]);
     });
   });
 
