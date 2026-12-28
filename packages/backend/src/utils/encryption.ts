@@ -79,8 +79,11 @@ export function encryptBuffer(data: Buffer): Buffer {
  * 二进制解密：解析路径与文本版同构（split(':') + KEY_OLD 降级重试）。
  * 关键差异：final() **不带 utf8 编码**——现有 decrypt() 以 utf8 收尾，二进制直接复用会字节损坏。
  */
-export function decryptBuffer(data: Buffer): Buffer {
-  const parts = data.toString('utf8').split(':');
+export function decryptBuffer(data: Buffer | Uint8Array): Buffer {
+  // Prisma Bytes（driver adapter/better-sqlite3）读出为 Uint8Array——toString('utf8') 语义与
+  // Buffer 不同（数字 CSV），零拷贝转 Buffer 视图后再解码
+  const buf = Buffer.isBuffer(data) ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  const parts = buf.toString('utf8').split(':');
   const version = parts[0];
 
   if (version === ENCRYPTION_VERSION) {
