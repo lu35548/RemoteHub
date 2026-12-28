@@ -1672,5 +1672,24 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 - [2026-12-26] 决策:**懒人模式**(.env 缺失自动生成全部密钥)——JWT/ENCRYPTION_KEY openssl rand,初始 admin 密码 rand hex 16(32 字符纯字母数字,手输友好)打印终端让用户抄;.env chmod 600;已有 .env 不覆盖,仍走示例值拒绝校验(自动生成不覆盖用户自定义)。部署收敛为三步:clone → deploy.sh → 浏览器。
 - [2026-12-26] 决策:**懒人部署测试矩阵四项全绿**(真机级,清卷 down -v 逐轮全新)——T1 懒人链+生成密码真登录(200+鉴权端点 200,开箱可用实锤)/ T2 自定义档(自定义密码+HTTPS_PORT=19043 全链+证书幂等 mtime 不变)/ T4 示例值拒绝 EXIT=1;T3(证书幂等)并入 T2。ADMIN_PASSWORD 语义=仅首 seed(已存在 admin 不更新),服务器全新卷下生效。
 
+---
+
+## [2026-12-28] #68 F2 修复:恢复码占用挪进业务事务 + finderD#2 定性反转关闭
+
+**Sizing:单人**(#68 二次评估后用户拍板「修 F2+关竞态」)。
+
+### Design decisions
+- [2026-12-28] 决策:**finderD#2 定性反转=非 bug,last-writer-wins 合理语义**——SQLite WAL 单写者使两事务天然串行,并发终态恒「后提交者赢」(admin 后清=清;confirm 后置=绑定成功),无交错损坏;残余只是瞬时 UI 不一致,双方再操作即恢复。批 16 挂账系保守定性,未细究 SQLite 写模型。
+- [2026-12-28] 决策:**F2 修复=占用挪进 interactive transaction**——verifySecondFactor 拆纯判定+事务内占用(verifySecondFactorTx),verifyMfa(占用+session+审计双行同事务)/disableMfa(占用+四件套同事务)事务回调内抛 MFA_001 自动回滚占用;signAccessToken 留事务外(纯 CPU 非 DB)。失败审计(MFA_VERIFY_FAILURE fire-and-forget)保持事务外。
+- [2026-12-28] 决策:**红用例=结构锁**(unit mock:$transaction 回调执行期置 txMode flag,断言占用 updateMany 发生在 tx 模式下)——真库故障注入(锁库/约束违反)过脆,行为面由既有 mfaLifecycle 20 用例回归覆盖。
+
+### 进度
+- [x] 红用例(2 结构锁,verifyMfa/disableMfa 各一,真红 2 failed/27 passed)→重构(verifySecondFactorTx+两调用方 interactive transaction+Prisma type import)→绿(29/29)
+- [x] 全量回归:backend 840(基线 838+2)/lint/tsc 三门一次过零假红
+- [ ] 票评(finderD#2 wontfix 定性+F2 修复)→关 #68→PR
+
+### Tradeoffs(实施期)
+- 生成层损坏再现:Edit 中凭空冒出「verifyed0 包装函数」(合法语法+撒谎注释)——grep 回读发现即删;诊断两过:滞后快照报 verifySecondFactor(亲跑裁决)+真错(Prisma namespace 缺 import,与改动一致要修)。
+
 ### Open questions
 - (无新增——#68 已挂 backlog 本批不做)
