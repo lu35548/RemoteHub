@@ -1691,5 +1691,29 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 ### Tradeoffs(实施期)
 - 生成层损坏再现:Edit 中凭空冒出「verifyed0 包装函数」(合法语法+撒谎注释)——grep 回读发现即删;诊断两过:滞后快照报 verifySecondFactor(亲跑裁决)+真错(Prisma namespace 缺 import,与改动一致要修)。
 
+---
+
+## [2026-12-28] #81 RustDesk 一键直连+全协议品牌图标(开工)
+
+**Sizing:单人**(图标官网抓取需浏览器 MCP 亲做+真机视觉验收亲做;spec `docs/superpowers/specs/2026-12-28-rustdesk-launch-brand-icons.md`)。
+
+### Design decisions
+- [2026-12-28] 决策:**deeplink 为新 launchAction 类型**(不复用 url)——自定义 scheme 用 window.open 会开新标签体验脏;前端动态 `<a>` click(批 8 triggerRdpProtocol 配方,url 死链时代先例)
+- [2026-12-28] 决策:**密码缺失降级**(返回不带 password 的 URL,客户端仍弹密码框)——不阻塞直连入口
+- [2026-12-28] 决策:**零新增依赖**(图标 path 内联 Icons.tsx,与现状形态一致)
+
+### 进度
+- [x] 图标采集:simple-icons 三款 ✓+**官网抓取受阻转 exe 提取**——ToDesk 官网 https 证书过期(curl/浏览器均拒)+SPA 无静态 logo;**本机官方客户端 exe 内嵌图标 PowerShell ExtractAssociatedIcon 提取**(ToDesk 32px PNG base64 1KB/向日葵 AweSun.exe 同款),质量佳(官方多色真 logo);向日葵官网是横版带文字 PNG 不适卡片
+- [x] shared:PROTOCOLS+RUSTDESK/LAUNCH_ACTIONS+deeplink/注册表条目/键集测试「十一值」/types.ts LaunchDeeplinkResponse 三形态
+- [x] backend:launch RUSTDESK→rustdesk://<id>(**无密码**——viewer 门零变化,权限模型不破坏);launch 集成用例;两文件 138 绿
+- [x] frontend:constants 四表+PROPRIETARY 回扫/Icons.tsx 重写(11 case 多色)/ConnectionCard deeplink 分派(editor+ 拼密码,viewer 403 降级)/queries+LaunchDeeplinkResponse/Modal HOST_PROTOCOLS 加 RustDesk
+- [x] 实施坑×2:①img alt 进 accessible name(「ToDesk ToDesk」)致 byRole 精确匹配失败——alt="" 装饰性置空;②HOST_PROTOCOLS 本地静态表漏加 RustDesk(Modal 无法建 RustDesk 连接,测试红牵出)
+- [x] 真机验收:RustDesk 卡品牌蓝圆环/ToDesk 官方白底双箭头/RDP 四色窗格渲染 ✓;协议 chips「RustDesk 1」联动;deeplink 点击 toast 双文案+console URL 形状证据(rustdesk://id?password=...);**视觉评估:暗色卡片上多色 logo 协调无需调优**(玻璃卡低饱和+logo 唯一彩色点缀);测试连接即验即删
+- [x] 关票+PR #82 merged(46bf9cc)+CI 绿
+
+### Tradeoffs(实施期)
+- 故障注入难:RustDesk 未装,deeplink 真连接验不到——验到协议处理器层(URL 形状 console 证据+toast);装了客户端的用户即得完整体验
+- img base64(1KB+1.7KB)内联 vs SVG path:向日葵官方 logo 是复杂渐变位图,path 化不现实——data-uri 是务实形态(效果一致)
+
 ### Open questions
 - (无新增——#68 已挂 backlog 本批不做)
