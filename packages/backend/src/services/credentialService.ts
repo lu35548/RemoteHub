@@ -178,6 +178,13 @@ export async function updateCredential(
   if (data.payload !== undefined) {
     const v = validateCredentialPayload(data.payload);
     if (!v.valid) errors.push({ field: 'payload', message: v.message });
+    // 双保险（审查 B 加项）：payload 判别 type 必须与凭据列 type 一致——UpdateCredentialRequest
+    // 契约无 type 字段（前端编辑态禁改类型），防未来其他调用方造出列 type=A、payload type=B
+    // 的脏数据（该状态下揭示结果与前端分派永不匹配）。type 缺失由 validateCredentialPayload 拒绝。
+    const payloadType = (data.payload as { type?: unknown } | null | undefined)?.type;
+    if (typeof payloadType === 'string' && payloadType !== current.type) {
+      errors.push({ field: 'payload', message: 'payload 类型与凭据类型不一致' });
+    }
   }
   if (errors.length > 0) throw createAppError('VAL_001', errors);
 

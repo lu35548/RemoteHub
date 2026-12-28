@@ -129,12 +129,24 @@ describe('credentialService 更新（updateCredential）', () => {
     expect(updateArg.data.label).toBe('改名');
   });
 
-  it('payload 传入 = 重新加密', async () => {
+  it('payload 传入 = 重新加密（同 type 才放行——双保险见下）', async () => {
     (prisma.credential.findUnique as MockFn).mockResolvedValue(mockCredentialRow);
     (prisma.credential.update as MockFn).mockResolvedValue(mockCredentialRow);
-    await updateCredential('user-1', 'cred-1', { payload: { type: 'API_KEY', key: 'k' } });
+    await updateCredential('user-1', 'cred-1', { payload: { type: 'PASSWORD_PAIR', password: '新密码' } });
     const updateArg = (prisma.credential.update as MockFn).mock.calls[0]?.[0];
-    expect(updateArg.data.payload).toBe('encrypted:{"type":"API_KEY","key":"k"}');
+    expect(updateArg.data.payload).toBe('encrypted:{"type":"PASSWORD_PAIR","password":"新密码"}');
+  });
+
+  it('payload.type 与凭据列 type 不一致 → 422 双保险（防列 A payload B 脏数据）', async () => {
+    // mockCredentialRow.type = PASSWORD_PAIR，构造 API_KEY payload → 拒绝且不触发 update
+    (prisma.credential.findUnique as MockFn).mockResolvedValue(mockCredentialRow);
+    await expect(updateCredential('user-1', 'cred-1', { payload: { type: 'API_KEY', key: 'k' } }))
+      .rejects.toMatchObject({ code: 'VAL_001', statusCode: 422 });
+    expect(prisma.credential.update as MockFn).not.toHaveBeenCalled();
+    // 同 type 更新不受双保险影响（PASSWORD_PAIR 凭据 + PASSWORD_PAIR payload 放行）
+    (prisma.credential.update as MockFn).mockResolvedValue(mockCredentialRow);
+    await expect(updateCredential('user-1', 'cred-1', { payload: { type: 'PASSWORD_PAIR', password: '新密码' } }))
+      .resolves.toBeDefined();
   });
 
   it('label 查重排除自身（excludeId）', async () => {
