@@ -1,4 +1,4 @@
-import type { Protocol, VpnType, UserRole, MemberRole, AuditAction, AuditResource, AuditResult } from './enums.js';
+import type { Protocol, VpnType, UserRole, MemberRole, AuditAction, AuditResource, AuditResult, CredentialType } from './enums.js';
 
 export interface ApiResponse<T> {
   success: true;
@@ -491,3 +491,68 @@ export interface ImportResult {
   /** 导入时新建的用户 username（库中无此 id，密码为随机占位）——admin 据此走重置流程恢复其访问 */
   usersRequirePasswordReset: string[];
 }
+
+// ─── 凭据保管库（spec docs/specs/2026-12-28-credential-vault.md §3.4）───
+
+/** payload 机密字段判别联合：**整包 JSON 加密**后入 Credential.payload 列（含 type 判别字段，
+ * 揭示响应直接返回解析对象）。明文元数据（label/username/notes/downloadUrl）走独立明文列。 */
+export type CredentialPayload =
+  | { type: 'PASSWORD_PAIR'; password: string }
+  | { type: 'API_KEY'; key: string }
+  | { type: 'PRIVATE_KEY'; pem: string; passphrase?: string }
+  | { type: 'SECURE_NOTE'; content: string }
+  | { type: 'CONNECTION_STRING'; connectionString: string }
+  | { type: 'CLIENT_PACKAGE'; password?: string };
+
+/** 凭据文件元数据（filename/size 明文列；blob 密文永不入响应） */
+export interface CredentialFileMeta {
+  id: string;
+  filename: string;
+  size: number;
+  createdAt: string;
+}
+
+/** 凭据条目（列表/详情同形；payload 密文不回传，机密走揭示端点）。
+ * labelWarning：同挂靠（projectId+connectionId）下重名软警告，非阻断。 */
+export interface CredentialDetail {
+  id: string;
+  projectId: string;
+  connectionId: string | null;
+  type: CredentialType;
+  label: string;
+  username: string | null;
+  notes: string | null;
+  downloadUrl: string | null;
+  files: CredentialFileMeta[];
+  createdBy: { id: string; nickname: string };
+  updatedBy: { id: string; nickname: string };
+  createdAt: string;
+  updatedAt: string;
+  labelWarning?: string;
+}
+
+export interface CreateCredentialRequest {
+  projectId: string;
+  /** 可选：挂唯一一条连接 = 附加凭据（随连接级联删除）；空 = 通用凭据 */
+  connectionId?: string | null;
+  type: CredentialType;
+  label: string;
+  username?: string | null;
+  notes?: string | null;
+  downloadUrl?: string | null;
+  payload: CredentialPayload;
+}
+
+export interface UpdateCredentialRequest {
+  /** 挂靠变更（通用 ↔ 附加，项目内）=「提升为通用凭据」的实现通道；projectId 本身不可改 */
+  connectionId?: string | null;
+  label?: string;
+  username?: string | null;
+  notes?: string | null;
+  downloadUrl?: string | null;
+  /** 可选：不传 = 保留原密文不动 */
+  payload?: CredentialPayload;
+}
+
+/** POST .../credentials/:credentialId/reveal 响应 data = 解析后的 payload 判别联合（机密字段一次全显，凭据级粒度） */
+export type CredentialRevealResponse = CredentialPayload;
