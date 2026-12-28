@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { API_BASE, api, ensureRefreshed, getAccessToken, setAccessToken, mfaRequest } from './client.js';
 import { downloadBlob } from '../utils';
 import type {
-  ApiErrorResponse, ApiResponse, AuditLog, AuditLogQuery, LaunchCommandResponse, LaunchJsonResponse, LaunchUrlResponse,
+  ApiErrorResponse, ApiResponse, AuditLog, AuditLogQuery, LaunchCommandResponse, LaunchDeeplinkResponse, LaunchJsonResponse, LaunchUrlResponse,
   LoginRequest, LoginResponse, UserPublic,
   Dashboard, DailyActivityStat, ProjectConnectionStat,
   ProjectListItem, ProjectDetail, CreateProjectRequest, UpdateProjectRequest,
@@ -603,7 +603,8 @@ export async function exportAuditLogsCsv(filters: Omit<AuditLogQuery, 'page' | '
 export type LaunchConnectionResult =
   | { type: 'rdp_file'; filename: string }
   | LaunchCommandResponse
-  | LaunchUrlResponse;
+  | LaunchUrlResponse
+  | LaunchDeeplinkResponse;
 
 /** #46 一键直连：GET /connections/:id/launch 双形态响应解析。
  * application/x-rdp → Blob 真链路下载（文件流走手动 fetch，api 封装只解 JSON 不返回 blob）；

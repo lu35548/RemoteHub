@@ -4,7 +4,7 @@
 import type { AuditAction, AuditResource, MemberRole, NotificationType, Protocol, VpnType } from '@remotehub/shared';
 
 // 协议族分类（ConnectionModal/ConnectionCard 共用的领域概念）
-export const PROPRIETARY_PROTOCOLS: Protocol[] = ['TODESK', 'SUNLOGIN', 'TEAMVIEWER', 'ANYDESK'];
+export const PROPRIETARY_PROTOCOLS: Protocol[] = ['TODESK', 'SUNLOGIN', 'TEAMVIEWER', 'ANYDESK', 'RUSTDESK'];
 export const WEB_PROTOCOLS: Protocol[] = ['HTTP', 'HTTPS'];
 
 // 卡片/预览用的协议短名（显式表，不依赖 PROTOCOL_LABELS 文案含空格的隐式约定）
@@ -19,6 +19,7 @@ export const PROTOCOL_SHORT_LABELS: Record<Protocol, string> = {
   SUNLOGIN: '向日葵',
   TEAMVIEWER: 'TeamViewer',
   ANYDESK: 'AnyDesk',
+  RUSTDESK: 'RustDesk',
 };
 
 export const PROTOCOL_LABELS: Record<Protocol, string> = {
@@ -32,6 +33,7 @@ export const PROTOCOL_LABELS: Record<Protocol, string> = {
   SUNLOGIN: '向日葵 (Sunlogin)',
   TEAMVIEWER: 'TeamViewer',
   ANYDESK: 'AnyDesk',
+  RUSTDESK: 'RustDesk',
 };
 
 // v1 语义（登录方式）→ v2 枚举（协议类型）的展示映射，文案自拟贴近 v1 风格（notes T5 定型）
@@ -84,6 +86,8 @@ export const PROTOCOL_ACTION_META: Record<Protocol, ProtocolActionMeta> = {
   SUNLOGIN: { actionLabel: '复制设备码', neutralAction: true, color: DEFAULT_PROTOCOL_COLOR },
   TEAMVIEWER: { actionLabel: '复制设备码', neutralAction: true, color: DEFAULT_PROTOCOL_COLOR },
   ANYDESK: { actionLabel: '复制设备码', neutralAction: true, color: DEFAULT_PROTOCOL_COLOR },
+  // RUSTDESK(#81):deeplink 一键直连
+  RUSTDESK: { actionLabel: '一键直连', neutralAction: false, color: 'text-blue-400 bg-blue-500/10 border-blue-500/50 shadow-[0_0_10px_rgba(59,130,246,0.2)]' },
 };
 
 // v1 utils.getProtocolColor 等价迁移：改查统一描述表

@@ -133,6 +133,30 @@ const ConnectionCard: React.FC<ConnectionCardProps> = ({ connection, vpnDependen
           toast('success', '已复制', '连接命令已复制到剪贴板');
           break;
         }
+        case 'deeplink': {
+          // #81:RustDesk deep link——editor+ 经 decrypt-password 拼密码全自动连接;
+          // viewer 解密 403 → 降级无密码 URL(客户端弹密码框);自定义 scheme 用动态 <a> 唤起
+          let url = result.url;
+          let withPassword = false;
+          try {
+            const pwd = await fetchPlainText();
+            url += `?password=${encodeURIComponent(pwd)}`;
+            withPassword = true;
+          } catch {
+            // viewer / 未设密码:降级
+          }
+          const a = document.createElement('a');
+          a.href = url;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          toast(
+            'success',
+            '正在连接',
+            withPassword ? '已唤起 RustDesk,自动填充凭据连接中' : '已唤起 RustDesk,请输入验证码完成连接',
+          );
+          break;
+        }
         case 'url':
           window.open(result.url, '_blank');
           toast('info', '正在打开', `正在新标签页访问 ${result.url}`);
