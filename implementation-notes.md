@@ -2,6 +2,7 @@
 
 ## 活跃 Open Questions
 
+- [x] **#85 原型三取舍待用户实机反应**(2026-12-28 proto 线):chip 行位置(tag 后 vs PASS 行下)/揭示二次确认形态(confirm 框 vs inline 二段式)/揭示粒度(凭据级 vs 字段级)——✅ **用户拍板全按推荐 A**(2026-12-28 实机体验后):chip 行在 tag 后/揭示走 confirm 弹框(含审计提示)/揭示粒度凭据级(一次全显+一条审计,审计动作命名归 #86)。#85 已关,资产在 `prototypes/credential-ui.html` + 分支 `prototype/credential-ui`
 - [x] **挑战流 setup/confirm 端点存续**(批 16 be 线移交)——✅ **用户拍板砍除**(2026-12-26 OQ 裁决):批 16 后该态无制造通道,dev 库遗留仅 b-user-094(批 11 造数);立项 **#67**(批 17 第 7 票,砍 setup/confirm+FE mfaStage='setup' 分支+b-user-094 三件套清);verify 保留不动。
 - [x] **恢复码事务外占用**(批 16 code-review F2,pre_existing)——✅ **合并开票挂 backlog**(2026-12-26 OQ 裁决,与下条同域):立项 **#68**(needs-triage),不进批 17(动事务语义需谨慎,批 17 清尾不稀释);低优先级,生产实测逐枚耗现再升级。——✅ **二次裁决:维持 backlog** (2026-12-26 P2 收官用户拍板):CAS 原子占用无安全问题,危害=业务事务失败码白耗一枚(纯 UX,触发概率极低);升级触发器固化进票评(「恢复码无故少一枚」报障即立项)。
 - [x] **mfa 并发竞态细化**(批 16 finderD#2)——✅ **并入 #68**(2026-12-26 OQ 裁决):adminDisableMfa 无条件写 vs enable-confirm CAS 并发,窗口极窄可重试;修法候选事务内条件写+冲突显式返回,票面在案。——✅ **二次裁决:维持 backlog**(同上):毫秒级状态混淆窗口双方均有恢复路径,升级触发器=「代解绑后仍启用/绑定后凭空被清」报障。
@@ -51,6 +52,27 @@
 - [x] **越界页码显示边角**（批 10）：末页末条删除瞬间 footer 可显示「第 2/1 页」（消费方钳制已修,Pagination 组件自身不自正）——rev-49-std nit,记录备查。 —— ✅ 批 13a 落地(commit e8bc951/7c01588)
 
 ---
+
+## [2026-12-28] #85 凭据管理 UI 原型（proto agent 线）
+
+**Design decisions**
+- 单文件零 CDN 依赖（纯 HTML+CSS+JS）：双击即开是硬约束，Tailwind CDN 离线白屏；CSS 手写复刻产品 slate 系 token。产物 `prototypes/credential-ui.html`，分支 `prototype/credential-ui`（orphan，仅此一文件，已 push 不开 PR）
+- chip 视觉走 amber 系：区别于 tag（slate 灰）与 Via 行（indigo），凭据=钥匙语义
+- 揭示粒度=凭据级（一次揭示=该凭据全部机密字段显形+一条审计），非字段级——对 #88「揭示审计粒度须定义」的原型默认答案，待用户反应
+- 六类 tile picker 用 flex-wrap 自适应行高，不复刻协议网格 150px 固定高裁切（#88 B1 教训内化）
+- 假上传演示步进用独立计数器：第 1 次=12MB 成功、第 2 次=60MB 超限拦截+下载链接字段高亮（初版用文件数阈值，mock 初始已有 3 文件导致直接进超限分支，实测发现后改）
+
+**Deviations**
+- 无（A1/A2 已锁定范围内工作；六类模板/揭示权限/级联/文件上限口径全部沿用 #84 基线）
+
+**Tradeoffs**
+- 连接删除演示=真删 mock 数据（菜单项带 N 计数、confirm 含级联警告文案，刷新重置）——备选「只 toast 不真删」不够真实
+- viewer 可见 chips 并可打开查看 Modal（元数据+lock 提示条，无揭示/编辑）——备选「viewer 完全隐藏 chips」信息损失大，chips 名称/类型属元数据面
+
+**Open questions**（等用户实机反应，已反馈 team-lead）
+- [ ] chip 行位置：现置于 tag 行之后、主按钮之前——若实机觉挤，备选位=紧贴 PASS 行下方
+- [ ] 揭示二次确认形态=弹 confirm 框；备选 inline 二段式按钮（按钮变「确认揭示？」）
+- [ ] 揭示粒度凭据级 vs 字段级（Design decisions 第 3 条）
 
 ## [2026-12-26] 批 17 be17 线:#67 砍挑战流 + #63 根因定案 ✅
 
@@ -1717,3 +1739,25 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 
 ### Open questions
 - (无新增——#68 已挂 backlog 本批不做)
+
+## [2026-12-28] wayfinder：凭据存储泛化 spec 收官 ✅
+
+地图 [#84](https://github.com/lu35548/RemoteHub/issues/84) 全链走完（charting grilling 四轮 + 3 research + 1 原型 + 1 定稿评审全关），spec 终稿 `docs/specs/2026-12-28-credential-vault.md`（14 章 + AC16）用户验收。
+
+### Design decisions
+- [2026-12-28] 决策：凭据=独立实体单父挂载（projectId 必填+connectionId 可选），附加凭据随连接**级联删除**（用户推翻 SetNull 推荐）——ADR 0001 存档
+- [2026-12-28] 决策：客户端包=第 6 类模板（多文件 BLOB 密文+可选账号密码），20MB 默认/100MB 硬顶（SystemSetting 表管理员可配）——用户以「客户专有 VPN」场景拉文件能力进 v1
+- [2026-12-28] 决策：**文件下载全成员含 viewer+逐次审计**（定稿 Q6 用户改判，文件≠机密值）；揭示仍 owner/editor+admin
+- [2026-12-28] 决策：**凭据操作不发通知不广播 WS**（独立审查新增显式决策：揭示敏感不广播，不属「离线可达关键事件」定位）
+- [2026-12-28] 决策：UI=A1 项目容器页双 tab + A2 卡片 chip(tag 行后)+二级 Modal；三取舍实机拍板（弹框确认/凭据级揭示）；原型 `prototypes/credential-ui.html` + 分支 prototype/credential-ui
+
+### Deviations
+- 任务书误指 VPN CUSTOM 加在 protocolRegistry——实为 shared/enums.ts VPN_TYPES（起草 agent 按代码事实纠正）
+- 静态审计一处算术错（裁切 3→2 项）被实机走查纠出——「光看代码不够」用户点名后补真机全路径走查（#89），此后实锤 W10/W15/W6/W13 四新问题
+
+### Tradeoffs
+- m4 错误码沿用 VAL_001（新设码须扩两处词表+前端映射，收益仅分类标签）；label 应用层软唯一（SQLite NULL 不参与 @@unique，部分索引不值当）；级联删除审计并入触发动作 credentialCount（DB cascade 无逐条时机，与 #97 计数同数据源）
+- 二进制加密硬前置：现有 decrypt() `final('utf8')` 损坏二进制——批次 A 首任务 encryptBuffer/decryptBuffer（v1 四段 base64 UTF-8 字节形态锁死，KEY_OLD 同构降级）
+
+### Open questions
+- 无——fog 四条（OTP 种子计算/机密键值集/settings 泛化/盘点余候选）留地图正文备将来毕业；8 张常规票 #90–#97 待 triage
