@@ -49,6 +49,7 @@ const HOST_PROTOCOLS: { id: Protocol; name: string }[] = [
   { id: 'SUNLOGIN', name: '向日葵' },
   { id: 'TEAMVIEWER', name: 'TeamViewer' },
   { id: 'ANYDESK', name: 'AnyDesk' },
+  { id: 'RUSTDESK', name: 'RustDesk' },
   { id: 'HTTPS', name: 'HTTPS' },
   { id: 'HTTP', name: 'HTTP' },
   { id: 'VNC', name: 'VNC' },

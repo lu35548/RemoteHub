@@ -306,8 +306,14 @@ export interface LaunchUrlResponse {
   url: string;
 }
 
-/** launch JSON 两形态联合（RDP 为 .rdp 文件流，不在此类型内——响应无统一壳） */
-export type LaunchJsonResponse = LaunchCommandResponse | LaunchUrlResponse;
+/** GET /connections/:id/launch 的 JSON 响应 data：deeplink 形态（自定义协议唤起，RUSTDESK）。 */
+export interface LaunchDeeplinkResponse {
+  type: 'deeplink';
+  url: string;
+}
+
+/** launch JSON 三形态联合（RDP 为 .rdp 文件流，不在此类型内——响应无统一壳） */
+export type LaunchJsonResponse = LaunchCommandResponse | LaunchUrlResponse | LaunchDeeplinkResponse;
 
 export interface AuditLogDetail {
   before?: Record<string, unknown>;

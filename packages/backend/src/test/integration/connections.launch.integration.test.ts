@@ -118,6 +118,19 @@ describe('GET /api/v1/connections/:id/launch — 命令串 JSON（SSH / 设备�
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual({ type: 'command', command: '987 654 321' });
   });
+  it('RUSTDESK → deeplink = rustdesk://识别码(无密码,launch 保持 viewer 安全)', async () => {
+    const created = await apiCreate(b.adminToken, {
+      name: 'RustDesk 测试机', host: '382491756', protocol: 'RUSTDESK', port: null,
+      password: 'RdTest123',
+    });
+    const id = created.body.data.id as string;
+    const res = await request(b.app)
+      .get(`/api/v1/connections/${id}/launch`)
+      .set('Authorization', `Bearer ${b.adminToken}`);
+    expect(res.status).toBe(200);
+    // 密码不进 launch 响应——前端 editor+ 经 decrypt-password 拼接(viewer 降级)
+    expect(res.body.data).toEqual({ type: 'deeplink', url: 'rustdesk://382491756' });
+  });
 });
 
 describe('GET /api/v1/connections/:id/launch — URL JSON（VPN / HTTP / HTTPS）', () => {

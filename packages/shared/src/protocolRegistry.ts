@@ -6,7 +6,7 @@ import { isProtocol, type Protocol } from './enums.js';
  * rdp_file = .rdp 文件下载（UTF-16 LE + BOM、application/x-rdp）；
  * command = 命令串生成（mstsc /v:、ssh user@host、设备码）；url = URL 返回（VPN/HTTP/HTTPS）；
  * unsupported = 该协议无定义直连动作（launch 返回 400 CONN_006，裁量记录见施工报告）。 */
-export const LAUNCH_ACTIONS = ['rdp_file', 'command', 'url', 'unsupported'] as const;
+export const LAUNCH_ACTIONS = ['rdp_file', 'command', 'url', 'deeplink', 'unsupported'] as const;
 export type LaunchAction = typeof LAUNCH_ACTIONS[number];
 
 /** host 列的语义形态：address = 传统主机地址（IP/域名）；device_id = 远控设备码
@@ -46,6 +46,9 @@ export const PROTOCOL_REGISTRY: Record<Protocol, ProtocolRegistryEntry> = {
   SUNLOGIN:   { fields: { host: 'required', port: 'none',     username: 'none' },     defaultPort: null, launchAction: 'command',   hostSemantics: 'device_id' },
   TEAMVIEWER: { fields: { host: 'required', port: 'none',     username: 'none' },     defaultPort: null, launchAction: 'command',   hostSemantics: 'device_id' },
   ANYDESK:    { fields: { host: 'required', port: 'none',     username: 'none' },     defaultPort: null, launchAction: 'command',   hostSemantics: 'device_id' },
+  // RUSTDESK(#81):rustdesk://<识别码>?password=<验证码> deep link——master 源码实锤桌面端自动转
+  // --connect --password 直连。密码不进 launch 响应(前端 editor+ 拼接,viewer 降级弹密码框,权限模型零变化)
+  RUSTDESK:   { fields: { host: 'required', port: 'none',     username: 'none' },     defaultPort: null, launchAction: 'deeplink',  hostSemantics: 'device_id' },
 };
 
 /** 取协议注册表条目；未知协议返回 undefined（调用方防御兜底）。 */

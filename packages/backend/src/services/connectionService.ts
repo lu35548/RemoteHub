@@ -565,7 +565,8 @@ export async function getGlobalConnectionStats(userId: string, userRole: string)
 export type LaunchResult =
   | { type: 'rdp_file'; filename: string; body: Buffer }
   | { type: 'command'; command: string }
-  | { type: 'url'; url: string };
+  | { type: 'url'; url: string }
+  | { type: 'deeplink'; url: string };
 
 /** 生成 .rdp 文件字节（libcheck §3-§5 实证口径）：UTF-16 LE + BOM（0xFF 0xFE）、
  * CRLF 行尾、最小集五键——screen mode / desktop 分辨率 / full address（唯一必填，
@@ -643,6 +644,11 @@ export async function launchConnection(connectionId: string): Promise<LaunchResu
       }
       // HTTP / HTTPS（HTTP 为自然延伸——http:// 语义与 https 同构，裁量记施工报告）
       return { type: 'url', url: buildUrl(connection.protocol === 'HTTP' ? 'http' : 'https', connection.host, connection.port, entry.defaultPort) };
+    }
+    case 'deeplink': {
+      // RUSTDESK(#81):rustdesk://<识别码> 不带密码——launch 保持 viewer 门(响应不含凭据,
+      // 权限模型零变化);密码由前端 editor+ 经 decrypt-password 拼接(viewer 降级弹密码框)
+      return { type: 'deeplink', url: `rustdesk://${connection.host}` };
     }
   }
 }

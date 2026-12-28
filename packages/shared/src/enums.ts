@@ -4,6 +4,7 @@ export const PROTOCOLS = [
   'VPN',
   'TODESK', 'SUNLOGIN',
   'TEAMVIEWER', 'ANYDESK',
+  'RUSTDESK',
 ] as const;
 export type Protocol = typeof PROTOCOLS[number];
 

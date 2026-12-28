@@ -8,7 +8,7 @@ import {
 } from './protocolRegistry.js';
 
 describe('PROTOCOL_REGISTRY 完备性', () => {
-  it('键集与 PROTOCOLS 十值严格一致（单一真相源，无多无漏）', () => {
+  it('键集与 PROTOCOLS 十一值严格一致（单一真相源，无多无漏）', () => {
     expect([...Object.keys(PROTOCOL_REGISTRY)].sort()).toEqual([...PROTOCOLS].sort());
   });
 
@@ -23,6 +23,7 @@ describe('PROTOCOL_REGISTRY 完备性', () => {
     expect(PROTOCOL_REGISTRY.SUNLOGIN.defaultPort).toBeNull();
     expect(PROTOCOL_REGISTRY.TEAMVIEWER.defaultPort).toBeNull();
     expect(PROTOCOL_REGISTRY.ANYDESK.defaultPort).toBeNull();
+    expect(PROTOCOL_REGISTRY.RUSTDESK.defaultPort).toBeNull();
   });
 
   it('直连动作分派与 lead 预裁决一致（RDP 文件 / SSH+四设备码命令串 / VPN+HTTP+HTTPS URL / VNC unsupported）', () => {
@@ -32,14 +33,15 @@ describe('PROTOCOL_REGISTRY 完备性', () => {
     expect(PROTOCOL_REGISTRY.SUNLOGIN.launchAction).toBe('command');
     expect(PROTOCOL_REGISTRY.TEAMVIEWER.launchAction).toBe('command');
     expect(PROTOCOL_REGISTRY.ANYDESK.launchAction).toBe('command');
+    expect(PROTOCOL_REGISTRY.RUSTDESK.launchAction).toBe('deeplink');
     expect(PROTOCOL_REGISTRY.VPN.launchAction).toBe('url');
     expect(PROTOCOL_REGISTRY.HTTP.launchAction).toBe('url');
     expect(PROTOCOL_REGISTRY.HTTPS.launchAction).toBe('url');
     expect(PROTOCOL_REGISTRY.VNC.launchAction).toBe('unsupported');
   });
 
-  it('设备码四协议：port/username 均为 none、host 语义 device_id；主机形态协议 host 语义 address', () => {
-    for (const p of ['TODESK', 'SUNLOGIN', 'TEAMVIEWER', 'ANYDESK'] as const) {
+  it('设备码五协议：port/username 均为 none、host 语义 device_id；主机形态协议 host 语义 address', () => {
+    for (const p of ['TODESK', 'SUNLOGIN', 'TEAMVIEWER', 'ANYDESK', 'RUSTDESK'] as const) {
       expect(PROTOCOL_REGISTRY[p].fields.port).toBe('none');
       expect(PROTOCOL_REGISTRY[p].fields.username).toBe('none');
       expect(PROTOCOL_REGISTRY[p].hostSemantics).toBe('device_id');
