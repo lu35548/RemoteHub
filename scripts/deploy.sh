@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 # RemoteHub 服务器部署/更新脚本(公网 IP+自签 TLS 形态,详见 docs/deploy.md)
-# 用法:./scripts/deploy.sh   (在服务器 repo 根执行;首次部署与日常更新同一入口)
+# 用法:./scripts/deploy.sh [端口]
+#   端口(可选):指定 HTTPS 端口(默认 8443)——写入/更新 .env 的 HTTPS_PORT,一步到位
+#   示例:./scripts/deploy.sh          # 默认 8443
+#         ./scripts/deploy.sh 9000     # 用 9000 端口部署
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+CUSTOM_PORT="${1:-}"
+if [ -n "$CUSTOM_PORT" ] && ! [[ "$CUSTOM_PORT" =~ ^[0-9]+$ ]] || [ -n "$CUSTOM_PORT" ] && [ "$CUSTOM_PORT" -lt 1 ] || [ -n "$CUSTOM_PORT" ] && [ "$CUSTOM_PORT" -gt 65535 ]; then
+  echo "[deploy] 无效端口: $CUSTOM_PORT(须为 1-65535 数字)"; exit 1
+fi
 
 # ─── 1. TLS 证书:缺失则生成自签(10 年;有正式证书时直接放 certs/ 覆盖即可,脚本跳过生成) ───
 mkdir -p certs
@@ -36,6 +44,17 @@ ENVEOF
 fi
 if grep -q "^JWT_SECRET=change-me" .env; then echo "[deploy] 拒绝:JWT_SECRET 仍是示例值"; exit 1; fi
 if grep -q "^ENCRYPTION_KEY=<" .env; then echo "[deploy] 拒绝:ENCRYPTION_KEY 未生成(openssl rand -base64 32)"; exit 1; fi
+
+# ─── 2.5 端口:命令行指定时写入/更新 .env 的 HTTPS_PORT(优先级高于 .env 既有值) ───
+if [ -n "$CUSTOM_PORT" ]; then
+  if grep -q '^HTTPS_PORT=' .env; then
+    sed -i "s/^HTTPS_PORT=.*/HTTPS_PORT=$CUSTOM_PORT/" .env
+    echo "[deploy] 端口已更新: HTTPS_PORT=$CUSTOM_PORT"
+  else
+    printf 'HTTPS_PORT=%s\n' "$CUSTOM_PORT" >> .env
+    echo "[deploy] 端口已写入: HTTPS_PORT=$CUSTOM_PORT"
+  fi
+fi
 
 # 宿主映射端口(.env 的 HTTPS_PORT,默认 8443——偏僻端口,服务器 80/443 常被其他服务占用)
 HP=$(grep -E '^HTTPS_PORT=' .env | head -1 | cut -d= -f2 | tr -d '[:space:]' || true)

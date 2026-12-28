@@ -33,15 +33,16 @@ git clone https://github.com/lu35548/RemoteHub && cd RemoteHub
 
 **端口**:默认映射 `8443`(`.env` 加一行 `HTTPS_PORT=xxx` 可改,应对端口冲突;80/443 常被服务器上其他服务占用,故默认偏僻)。仅此一个对外端口,HTTP 形态不存在(refresh cookie `secure:true`,见 §8)。
 
-## 3. 起栈(一条命令)
+## 3. 起栈(一条命令,端口可选)
 
 ```bash
-./scripts/deploy.sh
+./scripts/deploy.sh          # 默认 8443
+./scripts/deploy.sh 9000     # 部署时直接指定端口(写入/更新 .env 的 HTTPS_PORT)
 ```
 
-脚本自动:①`.env` 缺失时生成全部密钥并打印初始 admin 密码 → ②certs/ 缺证书时生成自签(10 年,`REMOTEHUB_IP=x.x.x.x ./scripts/deploy.sh` 可把 IP 写进 SAN)→ ③已有 .env 则校验拒绝示例值 → ④`docker compose up -d --build` → ⑤循环探针 `https://127.0.0.1:<端口>/api/v1/health` 直至就绪。
+脚本自动:①`.env` 缺失时生成全部密钥并打印初始 admin 密码 → ②certs/ 缺证书时生成自签(10 年,`REMOTEHUB_IP=x.x.x.x ./scripts/deploy.sh` 可把 IP 写进 SAN)→ ③已有 .env 则校验拒绝示例值 → ④**命令行给了端口则写入/更新 .env 的 HTTPS_PORT**(覆盖既有值)→ ⑤`docker compose up -d --build` → ⑥循环探针 `https://127.0.0.1:<端口>/api/v1/health` 直至就绪。
 
-浏览器访问 **`https://<服务器IP>:8443/`**(改过 HTTPS_PORT 则用对应端口),自签告警点「高级→继续前往」即可(或导入 `certs/fullchain.pem` 到系统/浏览器受信任根,告警消除——企业内网分发场景推荐)。
+浏览器访问 **`https://<服务器IP>:<端口>/`**(默认 8443),自签告警点「高级→继续前往」即可(或导入 `certs/fullchain.pem` 到系统/浏览器受信任根,告警消除——企业内网分发场景推荐)。
 
 ## 4. 首次登录后
 
