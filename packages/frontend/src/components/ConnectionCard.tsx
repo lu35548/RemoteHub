@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MoreVertical, Copy, Check, Edit2, Loader2, Trash2, Shield, Power, Eye, EyeOff, User as UserIcon, Clock, ExternalLink } from 'lucide-react';
-import type { ConnectionListItem } from '@remotehub/shared';
+import type { ConnectionListItem, CredentialDetail } from '@remotehub/shared';
+import { CREDENTIAL_TYPE_META } from '@remotehub/shared';
 import { PROTOCOL_SHORT_LABELS, PROPRIETARY_PROTOCOLS, PROTOCOL_ACTION_META, VPN_TYPE_LABELS, getProtocolColor, COPY_TARGET_LABELS, type CopyTarget } from '../constants';
 import { useDecryptPassword, launchConnection } from '../api/queries';
 import { ProtocolIcon } from './Icons';
+import { CREDENTIAL_TYPE_ICONS } from '../constants';
 import { useUI } from './UIComponents';
 
 interface ConnectionCardProps {
@@ -15,6 +17,10 @@ interface ConnectionCardProps {
   onClone: (conn: ConnectionListItem) => void;
   /** #48 归档项目只读态：写操作入口（编辑/克隆/删除，藏于菜单）整体遮蔽；主连接按钮属使用语义保留 */
   readOnly?: boolean;
+  /** 该连接的附加凭据（chip 行数据，App 按 connectionId 分派传入；空/缺省不渲染 chip 行） */
+  credentials?: CredentialDetail[];
+  /** chip 点击 → App 开二级凭据 Modal（spec §6.2：不内联展开，卡片 320×376px 密度临界） */
+  onCredentialClick?: (c: CredentialDetail) => void;
 }
 
 const getRelativeTime = (dateStr?: string) => {
@@ -28,10 +34,12 @@ const getRelativeTime = (dateStr?: string) => {
   return `${Math.floor(hours / 24)}天前`;
 };
 
-const ConnectionCard: React.FC<ConnectionCardProps> = ({ connection, vpnDependency, onEdit, onDelete, onClone, readOnly = false }) => {
+const ConnectionCard: React.FC<ConnectionCardProps> = ({ connection, vpnDependency, onEdit, onDelete, onClone, readOnly = false, credentials, onCredentialClick }) => {
   const { toast } = useUI();
   const decrypt = useDecryptPassword();
   const [showMenu, setShowMenu] = useState(false);
+  // chip 行折叠态（add-credential-vault 批次 B）：>3 个折叠 +N，展开后可收起（原型交互）
+  const [chipsExpanded, setChipsExpanded] = useState(false);
   // 明文密码经 decrypt-password 按需解密（v2 契约），v1 的本地明文字段不复存在
   const [showPassword, setShowPassword] = useState(false);
   const [plainPassword, setPlainPassword] = useState('');
@@ -308,6 +316,46 @@ const ConnectionCard: React.FC<ConnectionCardProps> = ({ connection, vpnDependen
                   #{tag}
                 </span>
               ))}
+            </div>
+          )}
+
+          {/* 附加凭据 chip 行（spec §6.2 拍板：tag 行之后；1~3 全显、>3 折叠 +N；点击开二级 Modal 不内联展开） */}
+          {credentials && credentials.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1 items-center">
+              {(chipsExpanded ? credentials : credentials.slice(0, 3)).map((c) => {
+                const TypeIcon = CREDENTIAL_TYPE_ICONS[c.type];
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    title={`${c.label} · ${CREDENTIAL_TYPE_META[c.type].label}`}
+                    onClick={(e) => { e.stopPropagation(); onCredentialClick?.(c); }}
+                    className="inline-flex items-center gap-1 max-w-[140px] px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-500/10 border border-amber-500/25 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/45 transition-colors"
+                  >
+                    <TypeIcon size={10} className="flex-shrink-0" />
+                    <span className="truncate">{c.label}</span>
+                  </button>
+                );
+              })}
+              {!chipsExpanded && credentials.length > 3 && (
+                <button
+                  type="button"
+                  aria-label={`展开其余 ${credentials.length - 3} 条附加凭据`}
+                  onClick={(e) => { e.stopPropagation(); setChipsExpanded(true); }}
+                  className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-800/60 border border-dashed border-amber-500/40 text-amber-400 hover:bg-amber-500/15 transition-colors"
+                >
+                  +{credentials.length - 3}
+                </button>
+              )}
+              {chipsExpanded && credentials.length > 3 && (
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setChipsExpanded(false); }}
+                  className="px-1.5 py-0.5 text-[10px] text-slate-500 hover:text-slate-300 transition-colors"
+                >
+                  收起
+                </button>
+              )}
             </div>
           )}
         </div>
