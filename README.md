@@ -106,9 +106,24 @@ pnpm --filter @remotehub/backend db:migrate           # 迁移(开发期)
 
 **改 `packages/shared/src` 后必须先 build**:下游(backend/frontend)消费 shared 的 `dist` 而非 `src`,不 build 会得到假红/假绿。
 
-## 生产部署
+## 生产部署(一键)
 
-见 **[docs/deploy.md](docs/deploy.md)** —— 服务器三步:`git clone` → `./scripts/deploy.sh`(自动生成密钥与自签证书,初始 admin 密码打印在终端)→ 浏览器 `https://<IP>:8443/`。备份恢复走 `docs/backup-restore-runbook.md`。
+服务器(Linux + Docker)上**两条命令**,密钥、证书、数据库全自动:
+
+```bash
+git clone https://github.com/lu35548/RemoteHub && cd RemoteHub
+./scripts/deploy.sh
+```
+
+脚本会:自动生成 `.env` 全部密钥与自签 TLS 证书(10 年)→ 构建并启动双容器 → 健康探针通过才报完成。**终端会打印初始 admin 密码,请立即抄走**。
+
+完成后浏览器访问 **`https://<服务器IP>:8443/`**(自签证书首次告警点「高级→继续前往」),用 `admin` + 打印的密码登录,**立即修改密码并建议开启两步验证**。
+
+- **端口**默认 8443(服务器 80/443 常被占用);冲突时 `.env` 加一行 `HTTPS_PORT=xxx` 再跑脚本,防火墙/安全组放行对应端口
+- **日常更新**:`git pull && ./scripts/deploy.sh`(nginx 对入口页 no-cache,发版即生效;backend 重启期间 API 中断数十秒)
+- **备份**:每日 02:00 自动备份(独立卷,保留 30 份);灾难恢复见 `docs/backup-restore-runbook.md`
+
+更多形态(自定义 `.env` 四个值、证书信任以消除告警、将来绑域名切 Let's Encrypt)见 **[docs/deploy.md](docs/deploy.md)**。
 
 ## 文档索引
 
