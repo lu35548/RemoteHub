@@ -36,7 +36,7 @@
 - [x] 5.2 #97 删除确认框凭据计数（commit 89367a5：service 返回 credentialCount → 审计 detail.after 经 envelope 自动携带；前端确认框 N=0 不显示）
 - [x] 5.3 VPN CUSTOM（commit e114d7c：表单选项 + 静态引导提示；VpnDependency 回归 121/121——spec §11「跳转入口」降级为静态提示，偏离备注已签收进 spec）
 - [x] 5.4 备份恢复验收 AC11（commit 58b7646：备份→清库→删主库+-wal/-shm→顶回→三点对照全过；现有备份服务零改动）
-- [ ] 5.5 真机上传链路走查（审查 B 残余风险）：FileReader→base64→140mb parser 全链真机过一遍——大文件上传成功 + 超限 422 amber 双路（前端无此集成测试，实机兜底）
+- [x] 5.5 真机上传链路走查 **PASS**（报告 docs/research/upload-walkthrough-2026-12-29.md：15MB 成功路 sha256 字节级一致 / 21MB 超限 422 amber 焦点落 downloadUrl 实证 / AC12-15 实机全过 / viewer 视角过 / 审计三链过；意外发现 F1 amber 文案未消费 details 已派微修复、F2 预检不接 settings 为已签收裁量、F3-F5 观察留档）
 - [x] 5.6 归档项目凭据写禁制（2026-12-29 裁决：补，服务层实现）：ensureProjectWritable 服务层 gate 五写函数挂载，409 CRED_004；reveal/下载/列表不禁——**提前并入审查 A 修复轮（commit 8bd597e）完成并通过复审**（admin 不豁免负例 + 归档读四端点 200 正控制）
 - [x] 5.7 权限拒绝落审计（2026-12-29 裁决：补）：credentialDenyAudit middleware（finish 判 403 → failure 行 {attempted, role}）七挂二免——**提前并入审查 A 修复轮完成并通过复审**（vi.waitFor 恰一条 failure 断言）
 
