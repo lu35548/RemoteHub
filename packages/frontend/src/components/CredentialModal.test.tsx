@@ -296,6 +296,26 @@ describe('CredentialModal（批次 B：六类模板 + 揭示流 + viewer 视角 
     expect(await screen.findByText('上传失败')).toBeInTheDocument();
   });
 
+  it('后端 422 带 details（真实 envelope 形状）→ amber 消费 details 上限文案（走查 F1：非 admin 知真实上限的唯一通道）', async () => {
+    uploadMock.mockRejectedValue({
+      code: 'VAL_001', message: '输入验证失败',
+      details: [{ field: 'file', message: '超过单文件上限 20 MB' }],
+    });
+    const events = userEvent.setup();
+    renderModal({
+      editing: credDetail({ type: 'CLIENT_PACKAGE', label: 'ACME VPN 客户端' }),
+    });
+
+    await events.click(screen.getByRole('button', { name: /编辑/ }));
+    const file = new File([new ArrayBuffer(1024)], 'ok-size.zip');
+    await events.upload(screen.getByLabelText('选择要上传的文件'), file);
+
+    // amber 显示后端 details 具体文案（非通用「输入验证失败」）
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('超过单文件上限 20 MB');
+    expect(alert).not.toHaveTextContent('输入验证失败');
+  });
+
   it('客户端包上传成功：真上传调用 + 文件列表即时追加', async () => {
     uploadMock.mockResolvedValue({ id: 'f2', filename: 'driver.msi', size: 2048, createdAt: '2026-01-02T00:00:00Z' });
     const events = userEvent.setup();

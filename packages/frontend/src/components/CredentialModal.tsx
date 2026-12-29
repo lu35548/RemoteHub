@@ -205,10 +205,13 @@ const CredentialModal: React.FC<CredentialModalProps> = ({
       setFiles((prev) => [...prev, saved]);
       toast('success', '上传成功', `${saved.filename} (${formatSize(saved.size)}) 已入库`);
     } catch (err) {
-      const e = err as { message?: string };
-      // 后端强制兜底（422 VAL_001）：同样转 amber 引导（spec §7.1 前端预检 + 后端强制双层）
-      triggerOverLimit(file.name, file.size, e.message || '文件超过单文件上限');
-      toast('error', '上传失败', e.message || '文件上传失败，请重试');
+      // 后端强制兜底（422 VAL_001）：同样转 amber 引导（spec §7.1 前端预检 + 后端强制双层）。
+      // 走查 F1：details[0].message（「超过单文件上限 X MB」）是非 admin 知道真实上限的唯一通道
+      // （settings 是 admin 门）——优先消费，envelope 通用 message（「输入验证失败」）仅兜底
+      const e = err as { message?: string; details?: Array<{ message?: string }> };
+      const reason = e.details?.[0]?.message || e.message || '文件超过单文件上限';
+      triggerOverLimit(file.name, file.size, reason);
+      toast('error', '上传失败', reason);
     } finally {
       setUploadPct(null);
     }
