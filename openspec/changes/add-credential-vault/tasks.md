@@ -32,16 +32,16 @@
 
 ## 5. 批次 C：接线收口（依赖 A、B）
 
-- [ ] 5.1 export/import 凭据接线：导出携带凭据与文件（密文原样 + 指纹）；导入端逐文件上限校验（超限拒收该文件 + 警告不整体失败）+ 集成测试（含跨 key 422）
-- [ ] 5.2 #97 删除确认框凭据计数扩展（与 CONNECTION_DELETE 的 credentialCount 同源）
-- [ ] 5.3 VPN CUSTOM：连接表单选 CUSTOM 出客户端包引导提示（requiredVpnId 回归：现有 VpnDependency 测试全绿）
-- [ ] 5.4 备份恢复验收：AC11 备份→清库→恢复，凭据列表/揭示值/文件哈希三点对照
+- [x] 5.1 export/import 凭据接线（commit d353181：密文原样携带 + 跨 KEY 422 零写入 + 逐文件上限拒收 warnings 不整体失败；集成 8/8 含 sha256 字节级对照）
+- [x] 5.2 #97 删除确认框凭据计数（commit 89367a5：service 返回 credentialCount → 审计 detail.after 经 envelope 自动携带；前端确认框 N=0 不显示）
+- [x] 5.3 VPN CUSTOM（commit e114d7c：表单选项 + 静态引导提示；VpnDependency 回归 121/121——spec §11「跳转入口」降级为静态提示，偏离备注已签收进 spec）
+- [x] 5.4 备份恢复验收 AC11（commit 58b7646：备份→清库→删主库+-wal/-shm→顶回→三点对照全过；现有备份服务零改动）
 - [ ] 5.5 真机上传链路走查（审查 B 残余风险）：FileReader→base64→140mb parser 全链真机过一遍——大文件上传成功 + 超限 422 amber 双路（前端无此集成测试，实机兜底）
 - [x] 5.6 归档项目凭据写禁制（2026-12-29 裁决：补，服务层实现）：ensureProjectWritable 服务层 gate 五写函数挂载，409 CRED_004；reveal/下载/列表不禁——**提前并入审查 A 修复轮（commit 8bd597e）完成并通过复审**（admin 不豁免负例 + 归档读四端点 200 正控制）
 - [x] 5.7 权限拒绝落审计（2026-12-29 裁决：补）：credentialDenyAudit middleware（finish 判 403 → failure 行 {attempted, role}）七挂二免——**提前并入审查 A 修复轮完成并通过复审**（vi.waitFor 恰一条 failure 断言）
 
 ## 6. 审查关卡 C + 终验
 
-- [ ] 6.1 批次 C 审查（接线正确性/迁移安全），major 必修
+- [x] 6.1 批次 C 审查 **pass**（无 blocker/major；minor 1 导入 size 自报绕过开 backlog #98；裁量⑤ spec §11 降级签收落偏离备注；报告 docs/research/review-batch-c-2026-12-29.md；proxy 复跑 923/407 EXIT=0 亲取）
 - [ ] 6.2 AC1–AC16 逐条核对表 + 全仓 lint/test 绿 + CI 绿（PR 触发）
 - [ ] 6.3 tasks.md 全勾 → PR 合流 → `openspec archive add-credential-vault`
