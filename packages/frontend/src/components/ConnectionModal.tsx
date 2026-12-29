@@ -55,9 +55,11 @@ const HOST_PROTOCOLS: { id: Protocol; name: string }[] = [
   { id: 'VNC', name: 'VNC' },
 ];
 
-// v1 VPN_TYPES（登录方式视角）→ v2 枚举（协议类型视角）；顺序与默认项（OTHER=客户端软件）对齐 v1
+// v1 VPN_TYPES（登录方式视角）→ v2 枚举（协议类型视角）；顺序与默认项（OTHER=客户端软件）对齐 v1。
+// CUSTOM（spec §11）：客户专有客户端——选中出客户端包附加引导（下方 vpnType===CUSTOM 提示行）
 const VPN_TYPE_OPTIONS: { id: VpnType; name: string; desc: string }[] = [
   { id: 'OTHER', name: '其他客户端', desc: 'FortiClient, EasyConnect' },
+  { id: 'CUSTOM', name: '专有客户端', desc: '客户自研 VPN 客户端' },
   { id: 'SSL_VPN', name: 'SSL VPN（网页认证）', desc: 'Web Portal / SSL VPN' },
   { id: 'OPENVPN', name: 'OpenVPN', desc: 'OpenVPN GUI / Config' },
   { id: 'WIREGUARD', name: 'WireGuard', desc: 'WireGuard Tunnel' },
@@ -400,6 +402,13 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({
                   </div>
                 )}
               </div>
+              {/* spec §11（AC16）：VPN CUSTOM 专有客户端 → 客户端包附加引导（静态提示行，不强制） */}
+              {mode === 'VPN' && vpnFormData.vpnType === 'CUSTOM' && (
+                <div role="note" className="text-[11px] text-indigo-300 bg-indigo-500/5 border border-indigo-500/20 rounded-lg px-3 py-2 flex items-start gap-2">
+                  <Shield size={13} className="mt-0.5 flex-shrink-0 text-indigo-400" />
+                  <span>客户专有客户端：建议在该连接附加一条客户端包凭据（客户端安装包 + 专用账号密码 + 文档），保存后在项目凭据页新建。</span>
+                </div>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5 auto-rows-max">
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-300">资源名称 <span className="text-rose-400">*</span></label>
