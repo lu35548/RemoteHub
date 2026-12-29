@@ -50,7 +50,7 @@ export async function exportData(req: Request, res: Response, next: NextFunction
       action: 'SYSTEM_BACKUP',
       result: 'success',
       // 只记计数:密文本体不入审计行(体积护栏由集成测试锁死)
-      detail: { after: { counts: { users: data.users.length, projects: data.projects.length, connections: data.connections.length, members: data.members.length } } },
+      detail: { after: { counts: { users: data.users.length, projects: data.projects.length, connections: data.connections.length, members: data.members.length, credentials: data.credentials.length } } },
       ip: req.ip,
       userAgent: ua(req),
     });

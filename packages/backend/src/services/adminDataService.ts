@@ -4,21 +4,25 @@
 // 导入 = 事务 upsert(id 保持,密文字文原样搬运,不重加密)。
 import crypto from 'node:crypto';
 import type { UserRole } from '@remotehub/shared';
-import { isProtocol, isVpnType, isUserRole, isMemberRole } from '@remotehub/shared';
-import type { ExportData, ExportUser, ExportProject, ExportConnection, ExportMember, ImportResult } from '@remotehub/shared';
+import { isProtocol, isVpnType, isUserRole, isMemberRole, isCredentialType } from '@remotehub/shared';
+import type {
+  ExportData, ExportUser, ExportProject, ExportConnection, ExportMember, ImportResult,
+  ExportCredential, ExportCredentialFile,
+} from '@remotehub/shared';
 import { prisma } from '../utils/prisma.js';
 import { createAppError, handlePrismaUniqueViolation } from '../utils/appError.js';
 import { getKeyFingerprint } from '../utils/encryption.js';
 import { hashPassword } from '../utils/password.js';
 import { maskIp, redactDetail } from '../middleware/audit.js';
 import { logger } from '../utils/logger.js';
+import { getCredentialFileMaxMb } from './credentialService.js';
 
 // ─── 导出 ───
 
 /** JSON 全量导出。users 显式字段白名单(select)——passwordHash 在 DB 层即不触碰,非取后剔除。
  * 审计日志表(AuditLog)不在导出范围(票面「审计不含」)。 */
 export async function exportData(): Promise<ExportData> {
-  const [users, projects, connections, members] = await Promise.all([
+  const [users, projects, connections, members, credentials] = await Promise.all([
     prisma.user.findMany({
       select: {
         id: true, username: true, nickname: true, role: true, isActive: true,
@@ -30,6 +34,9 @@ export async function exportData(): Promise<ExportData> {
     prisma.project.findMany({ orderBy: { createdAt: 'asc' } }),
     prisma.connection.findMany({ orderBy: { createdAt: 'asc' } }),
     prisma.projectMember.findMany({ orderBy: { addedAt: 'asc' } }),
+    // 凭据保管库接线（tasks 5.1，spec §9.1）：payload 密文原样携带（同 encryptedPass 口径），
+    // 文件 blob 以 base64 密文随行（「v1 四段 base64 串的 UTF-8 字节」的 base64 编码）
+    prisma.credential.findMany({ orderBy: { createdAt: 'asc' }, include: { files: true } }),
   ]);
 
   return {
@@ -68,6 +75,19 @@ export async function exportData(): Promise<ExportData> {
       role: m.role as ExportMember['role'],
       addedAt: m.addedAt.toISOString(),
     })),
+    credentials: credentials.map((c): ExportCredential => ({
+      id: c.id, projectId: c.projectId, connectionId: c.connectionId,
+      type: c.type as ExportCredential['type'],
+      label: c.label, username: c.username, notes: c.notes, downloadUrl: c.downloadUrl,
+      payload: c.payload, // 密文字文原样,不重加密(同 encryptedPass 口径)
+      createdBy: c.createdBy, updatedBy: c.updatedBy,
+      createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString(),
+      files: c.files.map((f): ExportCredentialFile => ({
+        filename: f.filename, size: f.size,
+        blob: Buffer.from(f.blob).toString('base64'), // Bytes(Uint8Array) → base64 密文
+        createdAt: f.createdAt.toISOString(),
+      })),
+    })),
   };
 }
 
@@ -83,6 +103,7 @@ interface ImportPayload {
   projects: Array<Record<string, unknown>>;
   connections: Array<Record<string, unknown>>;
   members: Array<Record<string, unknown>>;
+  credentials?: Array<Record<string, unknown>>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -152,6 +173,36 @@ function assertImportable(payload: unknown): asserts payload is ImportPayload {
       throw createAppError('VAL_001', [{ field: 'members', message: `成员 ${String(m?.id ?? '?')} 引用了文件中不存在的项目或用户` }]);
     }
   }
+  // 凭据保管库校验链（tasks 5.1，spec §9.2）：credentials 可选（旧导出文件无键 = 零凭据），
+  // 显式给出时逐条校验枚举谓词与文件内引用完整性（projectId/connectionId 悬空快速失败）
+  if (payload.credentials !== undefined) {
+    if (!Array.isArray(payload.credentials)) {
+      throw createAppError('VAL_001', [{ field: 'credentials', message: '导入文件 credentials 须为数组' }]);
+    }
+    for (const c of payload.credentials as Array<Record<string, unknown>>) {
+      if (typeof c?.id !== 'string' || typeof c?.label !== 'string' || typeof c?.payload !== 'string') {
+        throw createAppError('VAL_001', [{ field: 'credentials', message: `凭据 ${String(c?.id ?? '?')} 缺少 id/label/payload（payload 须为密文字符串）` }]);
+      }
+      if (typeof c.type !== 'string' || !isCredentialType(c.type)) {
+        throw createAppError('VAL_001', [{ field: 'credentials', message: `凭据 ${c.id} 的 type 值非法: ${String(c.type)}` }]);
+      }
+      if (typeof c.projectId !== 'string' || !projectIds.has(c.projectId)) {
+        throw createAppError('VAL_001', [{ field: 'credentials', message: `凭据 ${c.id} 引用了文件中不存在的项目 ${String(c.projectId ?? '?')}` }]);
+      }
+      if (c.connectionId !== null && c.connectionId !== undefined && (typeof c.connectionId !== 'string' || !connectionIds.has(c.connectionId))) {
+        throw createAppError('VAL_001', [{ field: 'credentials', message: `凭据 ${c.id} 引用了文件中不存在的连接 ${String(c.connectionId)}` }]);
+      }
+      // files 可选（旧凭据数据无文件）；显式给出时逐文件形状校验
+      if (c.files !== undefined && !Array.isArray(c.files)) {
+        throw createAppError('VAL_001', [{ field: 'credentials', message: `凭据 ${c.id} 的 files 须为数组` }]);
+      }
+      for (const f of (c.files ?? []) as Array<Record<string, unknown>>) {
+        if (typeof f?.filename !== 'string' || typeof f?.size !== 'number' || typeof f?.blob !== 'string') {
+          throw createAppError('VAL_001', [{ field: 'credentials', message: `凭据 ${c.id} 的文件 ${String(f?.filename ?? '?')} 缺少 filename/size/blob（blob 须为 base64 密文字符串）` }]);
+        }
+      }
+    }
+  }
 }
 
 /** 大库导入事务兜底(逐条 upsert;Prisma $transaction 交互超时默认 5s,大用户量 bcrypt 占位
@@ -169,6 +220,23 @@ const IMPORT_TX_TIMEOUT_MS = 120_000;
 export async function importData(payload: unknown): Promise<ImportResult> {
   assertImportable(payload);
   const data = payload;
+
+  // ── 凭据逐文件上限校验（tasks 5.1，spec §9.2 定稿 Q1）：按导入方**当前** SystemSetting 上限,
+  // 超限拒收该文件（凭据本体仍导入,文件列表缺该文件）+ 收集警告,不整体失败。软校验放事务前
+  // 与 assertImportable 的硬校验分层：超限是可恢复状态而非坏文件,不触发整体拒绝。
+  const warnings: string[] = [];
+  const maxMb = await getCredentialFileMaxMb();
+  const importedCredentials: Array<Record<string, unknown>> = (data.credentials ?? []).map((c) => {
+    const label = String(c.label ?? c.id);
+    const files = ((c.files ?? []) as Array<Record<string, unknown>>).filter((f) => {
+      if (Number(f.size) > maxMb * 1024 * 1024) {
+        warnings.push(`凭据「${label}」的文件 ${String(f.filename)} (${(Number(f.size) / 1024 / 1024).toFixed(1)} MB) 超过本实例上限 ${maxMb}MB，已拒收`);
+        return false;
+      }
+      return true;
+    });
+    return { ...c, files };
+  });
 
   const usersRequirePasswordReset: string[] = [];
   let usersCreated = 0;
@@ -275,6 +343,42 @@ export async function importData(payload: unknown): Promise<ImportResult> {
       }
     }
 
+    // ── credentials:upsert by id + 文件快照重建(deleteMany+create,幂等重导一致;
+    // 超限文件已在上限校验阶段剔除,不落库)。payload/blob 密文原样搬运,不重加密。──
+    for (const c of importedCredentials) {
+      const shared = {
+        projectId: String(c.projectId),
+        connectionId: c.connectionId != null ? String(c.connectionId) : null,
+        type: String(c.type),
+        label: String(c.label),
+        username: (c.username ?? null) as string | null,
+        notes: (c.notes ?? null) as string | null,
+        downloadUrl: (c.downloadUrl ?? null) as string | null,
+        payload: String(c.payload), // 密文字文原样
+        createdBy: String(c.createdBy), updatedBy: String(c.updatedBy),
+        createdAt: new Date(String(c.createdAt)),
+        updatedAt: new Date(String(c.updatedAt)), // review F6:显式恢复导出时刻时间戳
+      };
+      await tx.credential.upsert({
+        where: { id: String(c.id) },
+        create: { id: String(c.id), ...shared },
+        update: shared,
+      });
+      // 文件快照重建:先清后建(导入=恢复导出时刻快照;幂等重导文件集恒等)
+      await tx.credentialFile.deleteMany({ where: { credentialId: String(c.id) } });
+      for (const f of (c.files ?? []) as Array<Record<string, unknown>>) {
+        await tx.credentialFile.create({
+          data: {
+            credentialId: String(c.id),
+            filename: String(f.filename),
+            size: Number(f.size),
+            blob: new Uint8Array(Buffer.from(String(f.blob), 'base64')) as unknown as Uint8Array<ArrayBuffer>,
+            createdAt: f.createdAt != null ? new Date(String(f.createdAt)) : undefined,
+          },
+        });
+      }
+    }
+
     // ── members:upsert by id ──
     for (const m of data.members) {
       await tx.projectMember.upsert({
@@ -304,6 +408,8 @@ export async function importData(payload: unknown): Promise<ImportResult> {
     usersCreated,
     usersUpdated,
     usersRequirePasswordReset,
+    credentials: importedCredentials.length,
+    warnings,
   };
 }
 
