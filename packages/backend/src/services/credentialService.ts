@@ -57,12 +57,15 @@ export async function listCredentials(projectId: string, connectionId?: string) 
   return { data: rows.map((r) => toCredentialDetail(r, userMap)) };
 }
 
-export async function getCredential(credentialId: string) {
+export async function getCredential(credentialId: string, projectId: string) {
   const row = await prisma.credential.findUnique({
     where: { id: credentialId },
     include: filesInclude(),
   });
   if (!row) throw createAppError('CRED_002');
+  // B1 归属校验：resource.projectId ≠ URL 项目（权限锚点）→ 404 不泄露存在性（projectRole.ts:30-39
+  // 连接域「资源 id 反查 projectId」先例的对偶——service 层数据边界）
+  if (row.projectId !== projectId) throw createAppError('CRED_002');
   const userMap = await resolveUserRefs([row.createdBy, row.updatedBy]);
   return { data: toCredentialDetail(row, userMap) };
 }
@@ -91,6 +94,9 @@ export async function createCredential(
     payload: unknown;
   },
 ): Promise<{ data: CredentialDetail; audit: CredentialAuditSnapshot }> {
+  // B2 归档写禁制（服务层 gate——tasks 5.6 裁决：路由层 gate 挂错会静默失效，服务层无挂载点问题；
+  // 判定口径对齐 archivedWriteGate 先例：仅拦 status==='archived'，项目缺失不拦）
+  await ensureProjectWritable(data.projectId);
   const errors: Array<{ field: string; message: string }> = [];
   const vType = validateCredentialType(data.type ?? '');
   if (!vType.valid) errors.push({ field: 'type', message: vType.message });
@@ -151,12 +157,16 @@ export async function updateCredential(
     downloadUrl?: string | null;
     payload?: unknown;
   },
+  projectId: string,
 ): Promise<{ data: CredentialDetail; before: CredentialAuditSnapshot; after: CredentialAuditSnapshot; labelWarning?: string }> {
   const current = await prisma.credential.findUnique({
     where: { id: credentialId },
     include: filesInclude(),
   });
   if (!current) throw createAppError('CRED_002');
+  if (current.projectId !== projectId) throw createAppError('CRED_002');
+  // B2 归档写禁制（先 404 存在性/归属，后 409 状态——同 archivedWriteGate「先权限后状态」语义）
+  await ensureProjectWritable(current.projectId);
 
   const errors: Array<{ field: string; message: string }> = [];
   if (data.label !== undefined) {
@@ -228,18 +238,21 @@ export async function updateCredential(
 
 /** 手动删除凭据（文件 FK cascade）。返回删除前快照（controller 落 CREDENTIAL_DELETE——
  * 级联删除不落本行，见 spec §8）。 */
-export async function deleteCredential(credentialId: string): Promise<{ id: string; audit: CredentialAuditSnapshot }> {
+export async function deleteCredential(credentialId: string, projectId: string): Promise<{ id: string; audit: CredentialAuditSnapshot }> {
   const row = await prisma.credential.findUnique({ where: { id: credentialId } });
   if (!row) throw createAppError('CRED_002');
+  if (row.projectId !== projectId) throw createAppError('CRED_002');
+  await ensureProjectWritable(row.projectId);
   await prisma.credential.delete({ where: { id: credentialId } });
   return { id: credentialId, audit: toAuditSnapshot(row) };
 }
 
 /** 揭示（凭据级一次揭示全部机密字段，spec §6.3）：decrypt + JSON.parse。
- * 库内密文损坏/非法 JSON 属服务端数据问题 → SYS_001。 */
-export async function revealCredential(credentialId: string): Promise<CredentialPayload> {
+ * 归档项目揭示不禁（B2：归档=读可写禁）。库内密文损坏/非法 JSON 属服务端数据问题 → SYS_001。 */
+export async function revealCredential(credentialId: string, projectId: string): Promise<CredentialPayload> {
   const row = await prisma.credential.findUnique({ where: { id: credentialId } });
   if (!row) throw createAppError('CRED_002');
+  if (row.projectId !== projectId) throw createAppError('CRED_002');
   try {
     const parsed: unknown = JSON.parse(decrypt(row.payload));
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('payload 非对象');
@@ -251,11 +264,14 @@ export async function revealCredential(credentialId: string): Promise<Credential
 
 // ─── 文件上限设置（spec §3.3）───
 
-/** 上传上限（MB）：缺行默认 20，硬顶 100 防御性钳制（spec §3.3 双重校验——防绕过设置端的写入口） */
+/** 上传上限（MB）：缺行默认 20，硬顶 100 防御性钳制（spec §3.3 双重校验——防绕过设置端的写入口）。
+ * B6：库值非数字（parseInt NaN 穿透）守卫回默认。 */
 export async function getCredentialFileMaxMb(): Promise<number> {
   const row = await prisma.systemSetting.findUnique({ where: { key: CREDENTIAL_FILE_MAX_MB_KEY } });
   const v = row ? parseInt(row.value, 10) : CREDENTIAL_FILE_MAX_MB_DEFAULT;
-  return Math.min(Math.max(1, v), CREDENTIAL_FILE_MAX_MB_HARD_LIMIT);
+  return Number.isFinite(v)
+    ? Math.min(Math.max(1, v), CREDENTIAL_FILE_MAX_MB_HARD_LIMIT)
+    : CREDENTIAL_FILE_MAX_MB_DEFAULT;
 }
 
 /** admin 设置文件上限：范围 1–100，越顶 422 VAL_001（admin 也不可越）。
@@ -284,12 +300,15 @@ export async function uploadCredentialFile(
   credentialId: string,
   filename: string,
   content: Buffer,
+  projectId: string,
 ): Promise<{ file: CredentialFileMetaShape; before: CredentialAuditSnapshot; after: CredentialAuditSnapshot }> {
   const credential = await prisma.credential.findUnique({
     where: { id: credentialId },
     include: filesInclude(),
   });
   if (!credential) throw createAppError('CRED_002');
+  if (credential.projectId !== projectId) throw createAppError('CRED_002');
+  await ensureProjectWritable(credential.projectId);
 
   const name = (filename ?? '').trim();
   if (!name) throw createAppError('VAL_001', [{ field: 'filename', message: '文件名不能为空' }]);
@@ -317,28 +336,45 @@ export async function uploadCredentialFile(
 
 type CredentialFileMetaShape = { id: string; filename: string; size: number; createdAt: string };
 
-/** 删除文件（editor+）= 凭据编辑（CREDENTIAL_UPDATE，detail 含文件名摘要） */
+/** 删除文件（editor+）= 凭据编辑（CREDENTIAL_UPDATE，detail 含文件名摘要）。
+ * B1：join credential 反查 projectId 归属校验；B2：归档 gate；B3：重读带 files include 修审计快照。 */
 export async function deleteCredentialFile(
   credentialId: string,
   fileId: string,
+  projectId: string,
 ): Promise<{ id: string; removedFilename: string; before: CredentialAuditSnapshot; after: CredentialAuditSnapshot }> {
-  const file = await prisma.credentialFile.findUnique({ where: { id: fileId } });
-  if (!file || file.credentialId !== credentialId) throw createAppError('CRED_003');
+  const file = await prisma.credentialFile.findUnique({
+    where: { id: fileId },
+    include: { credential: { select: { projectId: true } } },
+  });
+  // 文件 404 语义不泄露存在性/归属（不存在 / 不属于该凭据路径 / 跨项目 三态同码）
+  if (!file || file.credentialId !== credentialId || file.credential.projectId !== projectId) throw createAppError('CRED_003');
+  await ensureProjectWritable(file.credential.projectId);
   await prisma.credentialFile.delete({ where: { id: fileId } });
-  const credential = await prisma.credential.findUnique({ where: { id: credentialId } });
+  // B3：重读凭据带 files include——before 才含全部现存文件、after 才是真实剩余列表
+  const credential = await prisma.credential.findUnique({ where: { id: credentialId }, include: filesInclude() });
   if (!credential) throw createAppError('CRED_002');
+  const remaining = (credential.files ?? []).filter((f) => f.id !== fileId).map((f) => ({ filename: f.filename }));
   return {
     id: fileId,
     removedFilename: file.filename,
     before: toAuditSnapshotWithFiles(credential, [...filesOf(credential), { filename: file.filename }]),
-    after: toAuditSnapshot(credential),
+    after: toAuditSnapshotWithFiles(credential, remaining),
   };
 }
 
-/** 下载：服务端 decryptBuffer 输出明文流（viewer+；审计在 controller——CREDENTIAL_FILE_DOWNLOAD） */
-export async function downloadCredentialFile(fileId: string): Promise<{ filename: string; size: number; blob: Buffer }> {
-  const file = await prisma.credentialFile.findUnique({ where: { id: fileId } });
-  if (!file) throw createAppError('CRED_003');
+/** 下载：服务端 decryptBuffer 输出明文流（viewer+；审计在 controller——CREDENTIAL_FILE_DOWNLOAD）。
+ * B1：join credential 三重校验（存在 / 属于该凭据路径 / 项目归属）——同码 404 不泄露存在性。 */
+export async function downloadCredentialFile(
+  fileId: string,
+  credentialId: string,
+  projectId: string,
+): Promise<{ filename: string; size: number; blob: Buffer }> {
+  const file = await prisma.credentialFile.findUnique({
+    where: { id: fileId },
+    include: { credential: { select: { projectId: true } } },
+  });
+  if (!file || file.credentialId !== credentialId || file.credential.projectId !== projectId) throw createAppError('CRED_003');
   return { filename: file.filename, size: file.size, blob: decryptBuffer(file.blob) };
 }
 
@@ -355,12 +391,15 @@ export async function countCredentialsByConnection(connectionId: string): Promis
 // ─── 审计（程序化落行，不挂 auditMiddleware——机密不入 detail，先例 adminDataService.writeSystemAudit）───
 
 /** 形状对齐 auditMiddleware.writeAuditLog（ip 掩码 / detail JSON / userAgent 截断 / redactDetail 脱敏），
- * await 落行后再响应（失败仅日志，不传播）。spec §10 触发点口径 = 端点成功，每次一条。 */
+ * await 落行后再响应（失败仅日志，不传播）。spec §10 触发点口径 = 端点成功，每次一条。
+ * result='failure'（B5/tasks 5.7）：权限门拒绝点落行——揭示/写/下载的未遂操作留痕（detail 最小形状
+ * { attempted, role }，天然无机密；成功路径程序化落行维持不变）。 */
 export async function writeCredentialAudit(params: {
   userId: string;
   action: AuditAction; // 五个 CREDENTIAL_* + SYSTEM_CONFIG_CHANGE（settings 复用，spec §10 尾注）
   resourceId: string;
   detail: Record<string, unknown>;
+  result?: 'success' | 'failure'; // 缺省 success（现有调用点零改动）
   ip?: string;
   userAgent?: string;
 }): Promise<void> {
@@ -371,7 +410,7 @@ export async function writeCredentialAudit(params: {
         action: params.action,
         resource: 'credential',
         resourceId: params.resourceId,
-        result: 'success',
+        result: params.result ?? 'success',
         detail: JSON.stringify(redactDetail(params.detail)),
         ip: maskIp(params.ip) ?? null,
         userAgent: params.userAgent?.slice(0, 500) ?? null,
@@ -386,6 +425,14 @@ export async function writeCredentialAudit(params: {
 }
 
 // ─── Private helpers ───
+
+/** B2 归档写禁制（tasks 5.6 裁决：服务层 gate）：项目 status==='archived' → 409 CRED_004。
+ * 判定口径对齐 archivedWriteGate 先例：仅拦 archived（「一律冻结」语义），项目缺失不拦
+ * （存在性由既有 404 语义负责）；先 404 归属后 409 状态——无权者不泄露归档状态。 */
+async function ensureProjectWritable(projectId: string): Promise<void> {
+  const p = await prisma.project.findUnique({ where: { id: projectId }, select: { status: true } });
+  if (p?.status === 'archived') throw createAppError('CRED_004');
+}
 
 /** label 同挂靠软查重（spec §3.5：应用层警告，无 DB 唯一索引——SQLite NULL 不参与 @@unique）。
  * excludeId 用于 update 排除自身。返回警告文案或 null。 */

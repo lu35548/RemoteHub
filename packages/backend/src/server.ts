@@ -56,9 +56,9 @@ app.use('/api/v1/admin/import', express.json({ limit: '50mb' }));
 // 0.5 凭据保管库(spec §7.1 批次 A):凭据文件上传专属 parser——同样必须预挂于全局 1mb parser
 //     之前(import 先例同款机制)。limit 140mb:100MB 硬顶文件 base64 膨胀 ~1.33x(≈133MB)
 //     + JSON 壳余量;业务层仍按加密前明文字节数双重校验(超上限 422 VAL_001,超 parser 413)。
-//     **不能**用 app.use('/路径/:参数', ...)——Express 5(pillarjs/router)的 app.use 路径
-//     仅支持固定前缀(参数段永不匹配,实测 33MB body 落全局 1mb parser 恒 413);函数式
-//     条件挂载(#50 import 预检中间件先例同构)绕开该限制。
+//     真坑是「后挂无效」:全局 parser 先消费 body 流,路由级后挂的大 limit 永不生效——预挂必要;
+//     Express 5 app.use 参数段本身可命中(旧注释「参数段永不匹配」已实测证伪,审查 B7 2026-12-29);
+//     函数式条件挂载(#50 import 预检中间件先例同构)功能等价,保留。
 const CREDENTIAL_UPLOAD_PARSER = express.json({ limit: '140mb' });
 app.use((req: Request, _res: Response, next: NextFunction) => {
   if (req.method === 'POST'

@@ -43,8 +43,9 @@ export async function createCredential(req: Request, res: Response, next: NextFu
 export async function getCredential(req: Request, res: Response, next: NextFunction) {
   try {
     const credentialId = req.params['credentialId'];
-    if (typeof credentialId !== 'string') throw new Error('缺少 credentialId');
-    const result = await credentialService.getCredential(credentialId);
+    const projectId = req.params['id'];
+    if (typeof credentialId !== 'string' || typeof projectId !== 'string') throw new Error('缺少路径参数');
+    const result = await credentialService.getCredential(credentialId, projectId);
     res.json({ success: true, ...result });
   } catch (err) { next(err); }
 }
@@ -52,7 +53,8 @@ export async function getCredential(req: Request, res: Response, next: NextFunct
 export async function updateCredential(req: Request, res: Response, next: NextFunction) {
   try {
     const credentialId = req.params['credentialId'];
-    if (typeof credentialId !== 'string') throw new Error('缺少 credentialId');
+    const projectId = req.params['id'];
+    if (typeof credentialId !== 'string' || typeof projectId !== 'string') throw new Error('缺少路径参数');
     const body = req.body ?? {};
     const { data, before, after } = await credentialService.updateCredential(req.user.id, credentialId, {
       ...(body.connectionId !== undefined ? { connectionId: body.connectionId } : {}),
@@ -61,7 +63,7 @@ export async function updateCredential(req: Request, res: Response, next: NextFu
       ...(body.notes !== undefined ? { notes: body.notes } : {}),
       ...(body.downloadUrl !== undefined ? { downloadUrl: body.downloadUrl } : {}),
       ...(body.payload !== undefined ? { payload: body.payload } : {}),
-    });
+    }, projectId);
     await credentialService.writeCredentialAudit({
       userId: req.user.id, action: 'CREDENTIAL_UPDATE', resourceId: credentialId,
       detail: { before, after }, ...auditCtx(req),
@@ -73,8 +75,9 @@ export async function updateCredential(req: Request, res: Response, next: NextFu
 export async function deleteCredential(req: Request, res: Response, next: NextFunction) {
   try {
     const credentialId = req.params['credentialId'];
-    if (typeof credentialId !== 'string') throw new Error('缺少 credentialId');
-    const result = await credentialService.deleteCredential(credentialId);
+    const projectId = req.params['id'];
+    if (typeof credentialId !== 'string' || typeof projectId !== 'string') throw new Error('缺少路径参数');
+    const result = await credentialService.deleteCredential(credentialId, projectId);
     await credentialService.writeCredentialAudit({
       userId: req.user.id, action: 'CREDENTIAL_DELETE', resourceId: result.id, detail: { ...result.audit }, ...auditCtx(req),
     });
@@ -87,10 +90,11 @@ export async function deleteCredential(req: Request, res: Response, next: NextFu
 export async function revealCredential(req: Request, res: Response, next: NextFunction) {
   try {
     const credentialId = req.params['credentialId'];
-    if (typeof credentialId !== 'string') throw new Error('缺少 credentialId');
+    const projectId = req.params['id'];
+    if (typeof credentialId !== 'string' || typeof projectId !== 'string') throw new Error('缺少路径参数');
     // 审计 detail 需要元数据——先取详情（含挂靠）再揭示，两次读换取审计形状精确
-    const detail = await credentialService.getCredential(credentialId);
-    const payload = await credentialService.revealCredential(credentialId);
+    const detail = await credentialService.getCredential(credentialId, projectId);
+    const payload = await credentialService.revealCredential(credentialId, projectId);
     await credentialService.writeCredentialAudit({
       userId: req.user.id, action: 'CREDENTIAL_REVEAL', resourceId: credentialId,
       detail: {
@@ -105,14 +109,15 @@ export async function revealCredential(req: Request, res: Response, next: NextFu
 export async function uploadFile(req: Request, res: Response, next: NextFunction) {
   try {
     const credentialId = req.params['credentialId'];
-    if (typeof credentialId !== 'string') throw new Error('缺少 credentialId');
+    const projectId = req.params['id'];
+    if (typeof credentialId !== 'string' || typeof projectId !== 'string') throw new Error('缺少路径参数');
     const { filename, contentBase64 } = req.body ?? {};
     if (typeof contentBase64 !== 'string') {
       res.status(422).json({ success: false, error: { code: 'VAL_001', message: '输入验证失败', details: [{ field: 'contentBase64', message: '文件内容必须以 base64 字符串提供' }] } });
       return;
     }
     const content = Buffer.from(contentBase64, 'base64');
-    const result = await credentialService.uploadCredentialFile(credentialId, filename, content);
+    const result = await credentialService.uploadCredentialFile(credentialId, filename, content, projectId);
     await credentialService.writeCredentialAudit({
       userId: req.user.id, action: 'CREDENTIAL_UPDATE', resourceId: credentialId,
       detail: { before: result.before, after: result.after, reason: `上传文件 ${result.file.filename}` }, ...auditCtx(req),
@@ -124,8 +129,10 @@ export async function uploadFile(req: Request, res: Response, next: NextFunction
 export async function downloadFile(req: Request, res: Response, next: NextFunction) {
   try {
     const fileId = req.params['fileId'];
-    if (typeof fileId !== 'string') throw new Error('缺少 fileId');
-    const result = await credentialService.downloadCredentialFile(fileId);
+    const credentialId = req.params['credentialId'];
+    const projectId = req.params['id'];
+    if (typeof fileId !== 'string' || typeof credentialId !== 'string' || typeof projectId !== 'string') throw new Error('缺少路径参数');
+    const result = await credentialService.downloadCredentialFile(fileId, credentialId, projectId);
     // 文件名 RFC 5987 双写（connectionController.launchConnection .rdp 先例）
     const asciiFallback = /^[\x20-\x7E]+$/.test(result.filename)
       ? result.filename.replace(/["\\]/g, '_')
@@ -137,7 +144,8 @@ export async function downloadFile(req: Request, res: Response, next: NextFuncti
     );
     await credentialService.writeCredentialAudit({
       userId: req.user.id, action: 'CREDENTIAL_FILE_DOWNLOAD', resourceId: fileId,
-      detail: { filename: result.filename, size: result.size }, ...auditCtx(req),
+      // B4：detail 补 credentialId——审计行可回溯所属凭据（resourceId=fileId 文件级粒度维持）
+      detail: { credentialId, filename: result.filename, size: result.size }, ...auditCtx(req),
     });
     res.send(result.blob);
   } catch (err) { next(err); }
@@ -147,8 +155,9 @@ export async function deleteFile(req: Request, res: Response, next: NextFunction
   try {
     const credentialId = req.params['credentialId'];
     const fileId = req.params['fileId'];
-    if (typeof credentialId !== 'string' || typeof fileId !== 'string') throw new Error('缺少路径参数');
-    const result = await credentialService.deleteCredentialFile(credentialId, fileId);
+    const projectId = req.params['id'];
+    if (typeof credentialId !== 'string' || typeof fileId !== 'string' || typeof projectId !== 'string') throw new Error('缺少路径参数');
+    const result = await credentialService.deleteCredentialFile(credentialId, fileId, projectId);
     await credentialService.writeCredentialAudit({
       userId: req.user.id, action: 'CREDENTIAL_UPDATE', resourceId: credentialId,
       detail: { before: result.before, after: result.after, reason: `删除文件 ${result.removedFilename}` }, ...auditCtx(req),

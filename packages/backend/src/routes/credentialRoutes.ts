@@ -2,11 +2,13 @@
 // 凭据保管库路由（批次 A）。嵌套挂载 /api/v1/projects/:id/credentials（server.ts）——
 // 复用 projectRoleMiddleware 现有 baseUrl includes('projects') → params.id 分支，零改动中间件。
 // 审计**不挂** auditMiddleware：揭示/下载响应含机密或为二进制流，controller 程序化落行
-// （先例 adminRoutes + spec §10 机密永不入 detail；触发点=端点成功口径，403 权限拒绝不落行
-// 对齐 adminRoutes export 先例）。
+// （先例 adminRoutes + spec §10 机密永不入 detail；触发点=端点成功口径）。
+// B5（tasks 5.7 裁决）：揭示/写/下载七条路由挂 credentialDenyAudit——权限门 403 拒绝
+// 程序化落 result='failure' 行（detail {attempted, role}，无机密）；列表/详情不挂。
 import { Router, type Router as RouterType } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { projectRoleMiddleware } from '../middleware/projectRole.js';
+import { credentialDenyAudit } from '../middleware/credentialDenyAudit.js';
 import * as credentialController from '../controllers/credentialController.js';
 import type { MemberRole } from '@remotehub/shared';
 
@@ -90,7 +92,7 @@ credentialRoutes.get('/', authMiddleware, projectRoleMiddleware('viewer' as Memb
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-credentialRoutes.post('/', authMiddleware, projectRoleMiddleware('editor' as MemberRole), credentialController.createCredential);
+credentialRoutes.post('/', authMiddleware, credentialDenyAudit('create', 'CREDENTIAL_CREATE'), projectRoleMiddleware('editor' as MemberRole), credentialController.createCredential);
 /**
  * @swagger
  * /api/v1/projects/{id}/credentials/{credentialId}:
@@ -168,7 +170,7 @@ credentialRoutes.get('/:credentialId', authMiddleware, projectRoleMiddleware('vi
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-credentialRoutes.patch('/:credentialId', authMiddleware, projectRoleMiddleware('editor' as MemberRole), credentialController.updateCredential);
+credentialRoutes.patch('/:credentialId', authMiddleware, credentialDenyAudit('update', 'CREDENTIAL_UPDATE'), projectRoleMiddleware('editor' as MemberRole), credentialController.updateCredential);
 /**
  * @swagger
  * /api/v1/projects/{id}/credentials/{credentialId}:
@@ -204,7 +206,7 @@ credentialRoutes.patch('/:credentialId', authMiddleware, projectRoleMiddleware('
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-credentialRoutes.delete('/:credentialId', authMiddleware, projectRoleMiddleware('editor' as MemberRole), credentialController.deleteCredential);
+credentialRoutes.delete('/:credentialId', authMiddleware, credentialDenyAudit('delete', 'CREDENTIAL_DELETE'), projectRoleMiddleware('editor' as MemberRole), credentialController.deleteCredential);
 /**
  * @swagger
  * /api/v1/projects/{id}/credentials/{credentialId}/reveal:
@@ -244,7 +246,7 @@ credentialRoutes.delete('/:credentialId', authMiddleware, projectRoleMiddleware(
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-credentialRoutes.post('/:credentialId/reveal', authMiddleware, projectRoleMiddleware('editor' as MemberRole), credentialController.revealCredential);
+credentialRoutes.post('/:credentialId/reveal', authMiddleware, credentialDenyAudit('reveal', 'CREDENTIAL_REVEAL'), projectRoleMiddleware('editor' as MemberRole), credentialController.revealCredential);
 /**
  * @swagger
  * /api/v1/projects/{id}/credentials/{credentialId}/files:
@@ -303,7 +305,7 @@ credentialRoutes.post('/:credentialId/reveal', authMiddleware, projectRoleMiddle
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-credentialRoutes.post('/:credentialId/files', authMiddleware, projectRoleMiddleware('editor' as MemberRole), credentialController.uploadFile);
+credentialRoutes.post('/:credentialId/files', authMiddleware, credentialDenyAudit('upload', 'CREDENTIAL_UPDATE'), projectRoleMiddleware('editor' as MemberRole), credentialController.uploadFile);
 /**
  * @swagger
  * /api/v1/projects/{id}/credentials/{credentialId}/files/{fileId}:
@@ -342,7 +344,7 @@ credentialRoutes.post('/:credentialId/files', authMiddleware, projectRoleMiddlew
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-credentialRoutes.get('/:credentialId/files/:fileId', authMiddleware, projectRoleMiddleware('viewer' as MemberRole), credentialController.downloadFile);
+credentialRoutes.get('/:credentialId/files/:fileId', authMiddleware, credentialDenyAudit('download', 'CREDENTIAL_FILE_DOWNLOAD'), projectRoleMiddleware('viewer' as MemberRole), credentialController.downloadFile);
 /**
  * @swagger
  * /api/v1/projects/{id}/credentials/{credentialId}/files/{fileId}:
@@ -382,4 +384,4 @@ credentialRoutes.get('/:credentialId/files/:fileId', authMiddleware, projectRole
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-credentialRoutes.delete('/:credentialId/files/:fileId', authMiddleware, projectRoleMiddleware('editor' as MemberRole), credentialController.deleteFile);
+credentialRoutes.delete('/:credentialId/files/:fileId', authMiddleware, credentialDenyAudit('deleteFile', 'CREDENTIAL_UPDATE'), projectRoleMiddleware('editor' as MemberRole), credentialController.deleteFile);

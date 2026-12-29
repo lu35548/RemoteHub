@@ -33,9 +33,11 @@ export const ERROR_CODES: Record<string, number> = {
   // 读端点不拦（归档=只读展示+消费语义）
   CONN_007: 409,
   // 凭据保管库（spec §7.1 错误码裁量：超限归口 VAL_001，新实体沿用 CONN 系编号惯例）
-  // CRED_002 凭据不存在 404；CRED_003 凭据文件不存在 404
+  // CRED_002 凭据不存在 404；CRED_003 凭据文件不存在 404；
+  // CRED_004 归档项目凭据写禁制 409（审查 A B2：语义对齐连接侧归档先例 CONN_007，message 域化）
   CRED_002: 404,
   CRED_003: 404,
+  CRED_004: 409,
   PROJ_001: 409,
   PROJ_002: 404,
   MEMBER_001: 409,
@@ -90,6 +92,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   CONN_007: '项目已归档，连接不可变更',
   CRED_002: '凭据不存在',
   CRED_003: '凭据文件不存在',
+  CRED_004: '项目已归档，凭据不可变更',
   PROJ_001: '项目名称冲突',
   PROJ_002: '项目不存在',
   MEMBER_001: '成员已存在于项目中',
