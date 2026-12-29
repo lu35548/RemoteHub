@@ -1876,3 +1876,7 @@ commit 见 git log（本 section 收录时点:分支 feat/phase2-p2）。backend
 - **审计程序化落行**：揭示/下载响应含机密或为二进制流，auditMiddleware envelope 通道会把机密塞进 detail.after——对齐 adminRoutes.writeSystemAudit 先例，service 导出 writeCredentialAudit。
 - **worker_threads 内存探针干扰**：vitest threads 池下 process.memoryUsage().heapUsed > rss 倒挂（isolate 统计口径），OOM 排查时探针读数不可靠；独立 node 脚本复现是干净的判据。
 - **supertest 大 body 假故障链**：send 大 JSON 串 heap 放大 ~870MB/次（fast-safe-stringify），141MB 直接 OOM/RST/超时三连——大 body 用 http.request + listen(0) + Connection: close 配方（server.close 回调等 keep-alive 连接，helper 里 return 前必须 await close——死代码 return-后-await 坑）。
+
+## [2026-12-29] 凭据保管库合流收官 ✅
+
+PR #99 合流（CI success 52458153945 零 flaky），openspec archive 完成（specs/credential-vault 9 Requirement 定版）。全程：spec（地图 #84）→ 三批次实施 + 三道独立审查关卡（各一轮 needs-rework→修复→pass，抓出 IDOR blocker/契约全量错位/归档缺口等 17 项 findings）→ 5.5 真机走查 PASS。backlog 尾巴：#98 导入 size 自报绕过；审查 A 两 nit 留档。经验教训：路由层 gate 静默失效走服务层校验；mock 必须按生产行形状；全绿自测 ≠ 无缺陷（独立审查三度实证）。
