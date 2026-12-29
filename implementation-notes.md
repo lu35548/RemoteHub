@@ -1,7 +1,8 @@
 # Implementation Notes
 
 ## 活跃 Open Questions
-- [ ] **归档项目凭据写禁制缺口**(批次 A 发现,待 lead/用户裁决)(批次 A 发现):archivedWriteGate 是连接专用,挂凭据路由会静默失效——已移除,归档项目凭据当前仍可写。是否补凭据版 gate 待裁决(spec/design/tasks 均未提)。
+- [x] **归档项目凭据写禁制缺口**(批次 A 发现,待 lead/用户裁决)(批次 A 发现):archivedWriteGate 是连接专用,挂凭据路由会静默失效——已移除,归档项目凭据当前仍可写。是否补凭据版 gate 待裁决(spec/design/tasks 均未提)。——✅ **lead 裁决:补,服务层实现**(2026-12-29):credentialService 四写操作校验 project.status==='active',非活跃拒绝(错误码对齐连接侧先例);**服务层而非路由层 gate**(A 的教训:路由层挂错静默失效);reveal/下载/列表不禁(归档=读可写禁,对齐连接语义)。落 tasks.md 5.6,批次 C 实施。
+- [x] **403 失败不落审计口径**(批次 A 裁量①代价)——✅ **lead 裁决:补失败落行**(2026-12-29,对齐 CONTEXT.md「审计含成败·谁试图做什么」域语义):揭示/写/下载权限门拒绝点程序化落 result='failure' 行,detail 最小形状 {attempted, role} 天然无机密(A 的泄漏顾虑只适用于成功响应包络)。落 tasks.md 5.7,批次 C 实施;成功路径程序化落行维持不变。
 - [x] **dev.db migration 应用挂起**(批次 A)——✅ 已解决：后台重试链第 31 轮窗口打开，generate 完整成功 + migrate deploy 应用 dev.db 成功（2026-12-28）。
 
 - [x] **#85 原型三取舍待用户实机反应**(2026-12-28 proto 线):chip 行位置(tag 后 vs PASS 行下)/揭示二次确认形态(confirm 框 vs inline 二段式)/揭示粒度(凭据级 vs 字段级)——✅ **用户拍板全按推荐 A**(2026-12-28 实机体验后):chip 行在 tag 后/揭示走 confirm 弹框(含审计提示)/揭示粒度凭据级(一次全显+一条审计,审计动作命名归 #86)。#85 已关,资产在 `prototypes/credential-ui.html` + 分支 `prototype/credential-ui`

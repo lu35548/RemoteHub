@@ -5,13 +5,13 @@
 
 ## 1. 批次 A：后端核心（implementer A）
 
-- [ ] 1.1 shared：`AUDIT_ACTIONS` 增 5 个 `CREDENTIAL_*`、resource 词表、`VPN_TYPES` 增 `CUSTOM`、六类凭据模板类型/校验函数（含 label/长度/类型枚举）；build shared
-- [ ] 1.2 schema migration：`Credential` / `CredentialFile` / `SystemSetting` 三表 + Project/Connection 反向 relation（credential 级联 FK）；`prisma migrate` + `generate`
-- [ ] 1.3 `encryptBuffer`/`decryptBuffer`（§4.3 形态锁死）+ 单测：二进制往返、KEY_OLD 降级、损坏密文报错
-- [ ] 1.4 `credentialService`：CRUD + 权限门（列表/下载 viewer+、写 editor+、揭示 editor+、admin 直通）+ 揭示（凭据级）+ label 同挂靠软查重 + 审计接线 + 单测
-- [ ] 1.5 settings admin 端点：GET/PUT 文件上限（默认 20MB、硬顶 100MB、越顶 422 VAL_001、非 admin 403）+ 测试
-- [ ] 1.6 文件管线三端点：上传（专属 parser 前挂于全局 body parser 之前；上限校验 VAL_001；BLOB 密文落库）/下载（全成员 + FILE_DOWNLOAD 审计）/删除（editor+）；集成测试含 >limit 真实 body 用例
-- [ ] 1.7 后端全量测试绿 + lint 绿；报告 AC 后端覆盖对照
+- [x] 1.1 shared：词表/类型/校验 + build（commit c83ee4a，shared 76/76）
+- [x] 1.2 schema migration：三表 + 反向 relation（commit f080900，migration 20261228091339 已应用 dev.db）
+- [x] 1.3 encryptBuffer/decryptBuffer（commit 4d014c9，5/5）
+- [x] 1.4 credentialService（commit 0251135，28/28）
+- [x] 1.5 settings admin 端点
+- [x] 1.6 文件管线三端点（集成 20/20；>141MB 真实 body 用例改为 25MB 真实 body + 静态断言组合，偏离声明见 A 报告裁量 5）
+- [x] 1.7 后端全量 898/898 + tsc/lint 零错误 + shared 76/76
 
 ## 2. 审查关卡 A（用户钦定，A 完成后必审）
 
@@ -37,6 +37,8 @@
 - [ ] 5.3 VPN CUSTOM：连接表单选 CUSTOM 出客户端包引导提示（requiredVpnId 回归：现有 VpnDependency 测试全绿）
 - [ ] 5.4 备份恢复验收：AC11 备份→清库→恢复，凭据列表/揭示值/文件哈希三点对照
 - [ ] 5.5 真机上传链路走查（审查 B 残余风险）：FileReader→base64→140mb parser 全链真机过一遍——大文件上传成功 + 超限 422 amber 双路（前端无此集成测试，实机兜底）
+- [ ] 5.6 归档项目凭据写禁制（2026-12-29 裁决：补，服务层实现）：credentialService 四个写操作（create/update/delete/upload·deleteFile）校验 project.status==='active'，非活跃拒绝（错误码对齐连接侧归档先例）；**服务层而非路由层 gate**——A 的教训：路由层 gate 挂错静默失效，服务层无挂载点问题；reveal/下载/列表不禁（归档=读可写禁，对齐连接语义）+ 测试
+- [ ] 5.7 权限拒绝落审计（2026-12-29 裁决：补，对齐 CONTEXT.md「审计含成败」域语义）：揭示/写/下载的权限门拒绝点程序化落 result='failure' 行（detail 最小形状 {attempted, role}，天然无机密——A 的机密泄漏顾虑只适用于成功响应包络）+ 测试；成功路径程序化落行维持不变
 
 ## 6. 审查关卡 C + 终验
 
