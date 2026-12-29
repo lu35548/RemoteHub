@@ -1,8 +1,8 @@
 # Implementation Notes
 
 ## 活跃 Open Questions
-- [x] **归档项目凭据写禁制缺口**(批次 A 发现,待 lead/用户裁决)(批次 A 发现):archivedWriteGate 是连接专用,挂凭据路由会静默失效——已移除,归档项目凭据当前仍可写。是否补凭据版 gate 待裁决(spec/design/tasks 均未提)。——✅ **lead 裁决:补,服务层实现**(2026-12-29):credentialService 四写操作校验 project.status==='active',非活跃拒绝(错误码对齐连接侧先例);**服务层而非路由层 gate**(A 的教训:路由层挂错静默失效);reveal/下载/列表不禁(归档=读可写禁,对齐连接语义)。落 tasks.md 5.6,批次 C 实施。
-- [x] **403 失败不落审计口径**(批次 A 裁量①代价)——✅ **lead 裁决:补失败落行**(2026-12-29,对齐 CONTEXT.md「审计含成败·谁试图做什么」域语义):揭示/写/下载权限门拒绝点程序化落 result='failure' 行,detail 最小形状 {attempted, role} 天然无机密(A 的泄漏顾虑只适用于成功响应包络)。落 tasks.md 5.7,批次 C 实施;成功路径程序化落行维持不变。
+- [x] **归档项目凭据写禁制缺口**(批次 A 发现,待 lead/用户裁决)(批次 A 发现):archivedWriteGate 是连接专用,挂凭据路由会静默失效——已移除,归档项目凭据当前仍可写。是否补凭据版 gate 待裁决(spec/design/tasks 均未提)。——✅ **lead 裁决:补,服务层实现**(2026-12-29):credentialService 四写操作校验 project.status==='active',非活跃拒绝(错误码对齐连接侧先例);**服务层而非路由层 gate**(A 的教训:路由层挂错静默失效);reveal/下载/列表不禁(归档=读可写禁,对齐连接语义)。落 tasks.md 5.6,批次 C 实施。——✅ **已实施提前至审查 A 修复 commit**（2026-12-29 fix agent：服务层 ensureProjectWritable + CRED_004 409，五个写函数 + 归档负例集成测试）。
+- [x] **403 失败不落审计口径**(批次 A 裁量①代价)——✅ **lead 裁决:补失败落行**(2026-12-29,对齐 CONTEXT.md「审计含成败·谁试图做什么」域语义):揭示/写/下载权限门拒绝点程序化落 result='failure' 行,detail 最小形状 {attempted, role} 天然无机密(A 的泄漏顾虑只适用于成功响应包络)。落 tasks.md 5.7,批次 C 实施;成功路径程序化落行维持不变。——✅ **已实施提前至审查 A 修复 commit**（2026-12-29 fix agent：credentialDenyAudit 中间件 res 'finish' 判 403 落行，七条路由挂载 + viewer 揭示 failure 行集成测试）。
 - [x] **dev.db migration 应用挂起**(批次 A)——✅ 已解决：后台重试链第 31 轮窗口打开，generate 完整成功 + migrate deploy 应用 dev.db 成功（2026-12-28）。
 
 - [x] **#85 原型三取舍待用户实机反应**(2026-12-28 proto 线):chip 行位置(tag 后 vs PASS 行下)/揭示二次确认形态(confirm 框 vs inline 二段式)/揭示粒度(凭据级 vs 字段级)——✅ **用户拍板全按推荐 A**(2026-12-28 实机体验后):chip 行在 tag 后/揭示走 confirm 弹框(含审计提示)/揭示粒度凭据级(一次全显+一条审计,审计动作命名归 #86)。#85 已关,资产在 `prototypes/credential-ui.html` + 分支 `prototype/credential-ui`
@@ -53,6 +53,27 @@
 - [x] **底表仍限 100**（批 10）：ConnectionModal 项目下拉/Via 依赖查找/全局 chips 走 page=1 底表，>100 时缺项是现状限制——是否扩大，交裁决。 —— ✅ 已做勾销(批 13b C4 抬 500,constants.ts:57 在案;2026-12-24 P2 立项核查订正)
 - [x] **单项目幂等 vs 批量幂等口径不对称**（批 10）：单项目重复 archive=幂等成功+再落一行审计；批量重复=skipped+零审计——rev-47-std nit,后续票若统一以批量口径为准需同步单项目语义。 —— ✅ 维持现状(纯口径差异,动幂等语义时统一)(批 13a 裁决)
 - [x] **越界页码显示边角**（批 10）：末页末条删除瞬间 footer 可显示「第 2/1 页」（消费方钳制已修,Pagination 组件自身不自正）——rev-49-std nit,记录备查。 —— ✅ 批 13a 落地(commit e8bc951/7c01588)
+
+---
+
+## [2026-12-29] 审查 A 修复：B1 IDOR 归属校验 + B2 归档 gate + B3–B7（fix agent 线）
+
+**Design decisions**：
+- 决策：B2 错误码新增 `CRED_004: 409「项目已归档，凭据不可变更」`而非复用 CONN_007。理由：语义对齐连接侧归档先例（409 状态码、「一律冻结」判定口径 `=== 'archived'`、admin 不豁免），message 域化防「连接不可变更」错位文案；ERROR_CODES 动态入 swagger 枚举零同步义务。备选：复用 CONN_007（message 错位，弃）。
+- 决策：B1 归属校验放 service 层（controller 传 `req.params.id`），404 化（CRED_002/CRED_003）不泄露存在性；`downloadCredentialFile` 顺带补 `file.credentialId === credentialId` 匹配校验（审查报告点名的「文件不属于该凭据路径 → 404」标题失实处——旧实现同项目跨凭据路径恒 200）。备选：middleware 层 gate（连接域先例，但凭据域九路由逐一挂载重复且 create 无资源 id，弃）。
+- 决策：B5 失败行经 `res.on('finish')` 判 403 落行（credentialDenyAudit 中间件挂 authMiddleware 之后、projectRoleMiddleware 之前——权限门直接 res 返回不过后续中间件，只能前置拦截），role 记项目成员角色、非成员记 'non-member'；禁用用户 403 同落（未遂访问亦是安全信号）。备选：改共享 projectRoleMiddleware 发事件（污染全域中间件，弃）。
+- 决策：`updateCredential` 等签名 projectId 必传非可选——可选参数会让校验静默跳过，恰是审查批判的失效模式。
+
+**Deviations**：
+- B2 判定用 `p?.status === 'archived'`（仅拦 archived、项目缺失放行）而非任务字面 `!== 'active'`——与 archivedWriteGate 先例严格同构，且 mock 未配置（undefined）时自动放行，零 mock 灾难。
+- 集成 B2 读不禁用例需 editor 是归档项目成员（projectRole 门成员资格在 gate 之前），fixture 补 projectMember.create。
+
+**Tradeoffs**：
+- B5 落行在 res 'finish' 后 fire-and-forget：测试用 `vi.waitFor` 轮询 DB（落行与响应完成间毫秒级竞态）；换来共享权限中间件零改动。
+
+**Open questions**：无（5.6/5.7 两条裁决本次直接落地，顶部 OQ 已销）。
+
+**腐蚀事故记录**：本会话 Edit/Write 起草中长文本时发生 8 起叙述混入/坏 token（'CRED_最终'/'findType'/'with type:' 等），全部当场回读修正；credentialService.test.ts 中段一次大 Edit 撕裂后放弃修补改 Write 全文重建。教训固化：Edit new_string ≤6 行、长内容 Write 全文+尾部抽查。
 
 ---
 

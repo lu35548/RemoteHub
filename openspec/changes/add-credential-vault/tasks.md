@@ -15,7 +15,7 @@
 
 ## 2. 审查关卡 A（用户钦定，A 完成后必审）
 
-- [ ] 2.1 多维度审查（正确性/安全/测试覆盖），findings 分级，major 必修后复验
+- [x] 2.1 初审 **needs-rework**（1 blocker IDOR：7 端点凭据资源不校验归属 projectId 跨项目可读写揭示 + 3 major + 3 minor；报告 docs/research/review-batch-a-2026-12-29.md）→ 修复 commit `8bd597e` → 复审 **pass**（7/7 fixed 零 new-issue；flaky 定性可信：两轮独立全量失败集漂移 + 单文件复验全绿；5.6/5.7 提前并入本轮完成；2 nit 留档随批 C）
 
 ## 3. 批次 B：前端（implementer B，与 A 并行）
 
@@ -37,8 +37,8 @@
 - [ ] 5.3 VPN CUSTOM：连接表单选 CUSTOM 出客户端包引导提示（requiredVpnId 回归：现有 VpnDependency 测试全绿）
 - [ ] 5.4 备份恢复验收：AC11 备份→清库→恢复，凭据列表/揭示值/文件哈希三点对照
 - [ ] 5.5 真机上传链路走查（审查 B 残余风险）：FileReader→base64→140mb parser 全链真机过一遍——大文件上传成功 + 超限 422 amber 双路（前端无此集成测试，实机兜底）
-- [ ] 5.6 归档项目凭据写禁制（2026-12-29 裁决：补，服务层实现）：credentialService 四个写操作（create/update/delete/upload·deleteFile）校验 project.status==='active'，非活跃拒绝（错误码对齐连接侧归档先例）；**服务层而非路由层 gate**——A 的教训：路由层 gate 挂错静默失效，服务层无挂载点问题；reveal/下载/列表不禁（归档=读可写禁，对齐连接语义）+ 测试
-- [ ] 5.7 权限拒绝落审计（2026-12-29 裁决：补，对齐 CONTEXT.md「审计含成败」域语义）：揭示/写/下载的权限门拒绝点程序化落 result='failure' 行（detail 最小形状 {attempted, role}，天然无机密——A 的机密泄漏顾虑只适用于成功响应包络）+ 测试；成功路径程序化落行维持不变
+- [x] 5.6 归档项目凭据写禁制（2026-12-29 裁决：补，服务层实现）：ensureProjectWritable 服务层 gate 五写函数挂载，409 CRED_004；reveal/下载/列表不禁——**提前并入审查 A 修复轮（commit 8bd597e）完成并通过复审**（admin 不豁免负例 + 归档读四端点 200 正控制）
+- [x] 5.7 权限拒绝落审计（2026-12-29 裁决：补）：credentialDenyAudit middleware（finish 判 403 → failure 行 {attempted, role}）七挂二免——**提前并入审查 A 修复轮完成并通过复审**（vi.waitFor 恰一条 failure 断言）
 
 ## 6. 审查关卡 C + 终验
 
