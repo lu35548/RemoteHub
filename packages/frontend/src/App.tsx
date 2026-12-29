@@ -402,9 +402,12 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
   };
 
   const handleDeleteConnection = (id: string) => {
+    // #97/凭据 spec §8.1：确认框列出将级联删除的附加凭据数（数据源与 CONNECTION_DELETE 审计
+    // detail.credentialCount 同源 = 该连接的附加凭据集合）；计数 0 不显示该行（#97 验收口径）
+    const credentialCount = activeProjectId ? credentialsForConnection(id).length : 0;
     confirm({
       title: '删除确认',
-      message: '确定要删除此连接资源吗？此操作不可恢复。',
+      message: `确定要删除此连接资源吗？此操作不可恢复。${credentialCount > 0 ? `将同时删除 ${credentialCount} 条附加凭据。` : ''}`,
       variant: 'danger',
       confirmText: '删除',
       onConfirm: async () => {

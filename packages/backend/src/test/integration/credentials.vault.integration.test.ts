@@ -394,6 +394,25 @@ describe('连接删除级联附加凭据（AC4 后端语义）', () => {
     // 通用凭据仍在项目计数中
     expect(await countCredentialsByProject(projectId)).toBeGreaterThanOrEqual(1);
   });
+
+  it('API 删除连接 → 响应 data.credentialCount + CONNECTION_DELETE 审计 detail.after.credentialCount（tasks 5.2）', async () => {
+    const api = credApi(editorToken);
+    const ownConn = await b.prisma.connection.create({ data: { projectId, name: `audit-count-conn-${Date.now()}`, host: 'h', protocol: 'SSH', createdBy: adminId, updatedBy: adminId } });
+    await api.create({ connectionId: ownConn.id, type: 'SECURE_NOTE', label: '计数凭据A', payload: { type: 'SECURE_NOTE', content: 'c' } });
+    await api.create({ connectionId: ownConn.id, type: 'SECURE_NOTE', label: '计数凭据B', payload: { type: 'SECURE_NOTE', content: 'c' } });
+
+    const del = await request(b.app).delete(`/api/v1/connections/${ownConn.id}`).set('Authorization', `Bearer ${editorToken}`);
+    expect(del.status).toBe(200);
+    expect(del.body.data.credentialCount).toBe(2);
+
+    // 审计行经 auditMiddleware envelope 通道（detail.after = 响应 data）
+    await vi.waitFor(async () => {
+      const rows = await b.prisma.auditLog.findMany({ where: { action: 'CONNECTION_DELETE', resource: 'connection', resourceId: ownConn.id } });
+      expect(rows).toHaveLength(1);
+      const detail = JSON.parse(rows[0]!.detail ?? '{}') as { after?: { credentialCount?: number } };
+      expect(detail.after?.credentialCount).toBe(2);
+    });
+  });
 });
 
 // ─── 审查 A 修复：B1 跨项目归属校验 / B2 归档写禁制 / B5 权限拒绝落行 ───
