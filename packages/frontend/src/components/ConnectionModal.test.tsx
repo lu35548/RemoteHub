@@ -93,6 +93,18 @@ describe('ConnectionModal（T5）', () => {
     });
   });
 
+  it('VPN CUSTOM（spec §11/AC16）：选专有客户端出客户端包附加引导提示；切其他类型提示消失', async () => {
+    const events = userEvent.setup();
+    renderModal({ onSave: vi.fn().mockResolvedValue(detail()) });
+
+    await events.click(screen.getByRole('button', { name: /VPN 节点 \/ 网关/ }));
+    expect(screen.queryByText(/客户专有客户端：建议在该连接附加/)).not.toBeInTheDocument();
+    await events.click(screen.getByText('专有客户端'));
+    expect(screen.getByText(/客户专有客户端：建议在该连接附加一条客户端包凭据/)).toBeInTheDocument();
+    await events.click(screen.getByText('其他客户端'));
+    expect(screen.queryByText(/客户专有客户端：建议在该连接附加/)).not.toBeInTheDocument();
+  });
+
   it('快速建 VPN：保存后按返回的 detail 回填 requiredVpnId 并切回 HOST（v2 后端 id 回填）', async () => {
     const saved = detail({ id: 'vpn-new', name: '新 VPN', host: 'https://vpn.example.com', protocol: 'VPN', vpnType: 'SSL_VPN', vpnLoginUrl: 'https://vpn.example.com', requiredVpnId: null, port: null, username: null, tags: null });
     const onSave = vi.fn().mockResolvedValue(saved);

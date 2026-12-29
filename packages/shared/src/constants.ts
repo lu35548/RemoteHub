@@ -41,6 +41,27 @@ export type ProjectIcon = typeof PROJECT_ICONS[number];
 export const NOTES_MAX_LENGTH = 2000;
 export const VPN_LOGIN_URL_MAX_LENGTH = 500;
 
+// ─── 凭据保管库（spec docs/specs/2026-12-28-credential-vault.md §3.3/§3.4/§7.1）───
+export const CREDENTIAL_LABEL_MAX_LENGTH = 200;
+/** 账号名元数据上限（沿 Connection.username 明文先例，非机密） */
+export const CREDENTIAL_USERNAME_MAX_LENGTH = 100;
+/** 单文件上限默认值（MB，缺 SystemSetting 行时生效） */
+export const CREDENTIAL_FILE_MAX_MB_DEFAULT = 20;
+/** 单文件上限硬顶（MB，admin 也不可越——设置端点与上传端点双重校验） */
+export const CREDENTIAL_FILE_MAX_MB_HARD_LIMIT = 100;
+// payload 机密字段长度上限（加密前校验，防超长存储溢出）
+export const CREDENTIAL_PASSWORD_MAX_LENGTH = 1000;
+export const CREDENTIAL_API_KEY_MAX_LENGTH = 1000;
+/** RSA-4096 PEM 约 3.2KB，留 10x 余量 */
+export const CREDENTIAL_PEM_MAX_LENGTH = 32000;
+export const CREDENTIAL_PASSPHRASE_MAX_LENGTH = 200;
+/** SECURE_NOTE 自由文本（比通用 notes 宽——机密内容全量在 payload） */
+export const CREDENTIAL_CONTENT_MAX_LENGTH = 20000;
+export const CREDENTIAL_CONNECTION_STRING_MAX_LENGTH = 2000;
+/** 超限大文件下载链接（对齐 VPN_LOGIN_URL_MAX_LENGTH 口径） */
+export const CREDENTIAL_DOWNLOAD_URL_MAX_LENGTH = 500;
+export const CREDENTIAL_FILE_NAME_MAX_LENGTH = 255;
+
 export function isIcon(value: string): value is ProjectIcon {
   return (PROJECT_ICONS as readonly string[]).includes(value);
 }
@@ -54,4 +75,5 @@ export const ENCRYPTION_VERSION = 'v1';
 // mfaToken：mfaPending 登录响应体进 AUTH_LOGIN after 快照（票 #30 review，15 分钟挑战 JWT 明文落审计）
 // secret/recoveryCode：2FA 绑定密钥/恢复码（票 #30 review 纵深——未来 mfa 端点若挂审计，confirm body 的 TOTP secret 是长期凭证）
 // recoveryCodes：#57 enable-confirm 响应体一次性返回 10 组恢复码数组（批16 code-review：单数版只覆盖 verify body，复数键整值脱敏）
-export const SENSITIVE_FIELDS = new Set<string>(['password', 'passwordHash', 'encryptedPass', 'token', 'tokenHash', 'accessToken', 'refreshToken', 'resetLink', 'mfaToken', 'secret', 'recoveryCode', 'recoveryCodes']);
+// payload：凭据机密整包（spec §10 机密永不入审计——揭示响应若经审计通道，脱敏兜底）
+export const SENSITIVE_FIELDS = new Set<string>(['password', 'passwordHash', 'encryptedPass', 'payload', 'token', 'tokenHash', 'accessToken', 'refreshToken', 'resetLink', 'mfaToken', 'secret', 'recoveryCode', 'recoveryCodes']);

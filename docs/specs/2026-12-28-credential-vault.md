@@ -307,6 +307,7 @@ settings 变更**复用现有 `SYSTEM_CONFIG_CHANGE`**（enums.ts:34，不新增
 
 - **词表**：`VPN_TYPES`（`packages/shared/src/enums.ts:11`，现 `['SSL_VPN', 'IPSEC', 'WIREGUARD', 'OPENVPN', 'OTHER']`）追加 `'CUSTOM'`（label：专有客户端）。注：VPN 类型值域在 shared `enums.ts`；`protocolRegistry.ts` 的 `PROTOCOL_REGISTRY` 键集是连接协议（VPN 已在其中），本项**不动** protocolRegistry。
 - **表单提示**：连接表单选 `vpnType = 'CUSTOM'` 时提示「客户专有客户端：建议在该连接附加一条客户端包凭据（客户端安装包 + 专用账号密码 + 文档）」，并提供跳转新建附加凭据的入口（表单内引导，不强制）。
+  > **实施偏离备注**（2026-12-29 审查 C 签收）：「跳转新建入口」未实现，降级为静态提示行 + 文字指引——理由：新建态连接无 id，附加凭据需跨 Modal 回调链，超最小改动；AC16 验收字面（「出现引导提示」）已达成。若未来需要一键引导，开独立增强票。
 - **`requiredVpnId` 语义不动**（VpnDependency SetNull 现状保持，schema.prisma:137）。
 
 ---

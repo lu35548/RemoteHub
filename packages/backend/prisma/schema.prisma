@@ -94,6 +94,7 @@ model Project {
 
   members     ProjectMember[]
   connections Connection[]
+  credentials Credential[]
 
   @@index([status])
   @@map("projects")
@@ -139,6 +140,9 @@ model Connection {
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
+  // 附加凭据（connectionId 非空行）；删除连接 → 附加凭据级联（spec §8，ADR 0001）
+  credentials Credential[]
+
   @@unique([projectId, name])
   @@index([projectId])
   @@index([requiredVpnId])
@@ -164,6 +168,62 @@ model AuditLog {
   @@index([resource, resourceId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+/// 凭据（spec docs/specs/2026-12-28-credential-vault.md §3.1，ADR 0001 单父挂载）：
+/// 必挂项目，可选附加到唯一一条连接。payload = 机密字段整包 JSON 的 AES-256-GCM v1 密文
+/// （shared CredentialPayload 判别联合 JSON.stringify）；明文元数据列含 viewer 可见可查询。
+model Credential {
+  id           String   @id @default(uuid())
+  projectId    String   @map("project_id")          // 必填：单父挂载（ADR 0001）
+  connectionId String?  @map("connection_id")       // 可选：空 = 通用凭据
+  type         String                                // 值域 CREDENTIAL_TYPES（shared enums 六类）
+  label        String                                // 名称（明文，列表可见可查询）
+  username     String?                               // 明文元数据（沿 Connection.username 先例：账号名非机密）
+  notes        String?                               // 明文说明（客户端包 = 安装/使用说明）
+  downloadUrl  String?  @map("download_url")         // 超限大文件下载链接（UI 仅客户端包模板渲染，数据列通用）
+  payload      String                                // AES-256-GCM v1 密文：per-type 机密字段整包 JSON（§4）
+  createdBy    String   @map("created_by")
+  updatedBy    String   @map("updated_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  project    Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  connection Connection?      @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  files      CredentialFile[]
+
+  @@index([projectId])
+  @@index([connectionId])
+  @@index([projectId, type])
+  @@map("credentials")
+}
+
+/// 客户端包的多文件承载（spec §3.2）：filename/size 明文（下载/列表/上限校验用），
+/// blob = AES-256-GCM v1 密文（encryptBuffer 二进制变体，v1 四段 base64 串的 UTF-8 字节，§4.3）。
+/// FK cascade 使文件随凭据删除自动级联（§8 删除语义零额外代码）。
+model CredentialFile {
+  id           String   @id @default(uuid())
+  credentialId String   @map("credential_id")
+  filename     String                                // 明文（文件名非机密）
+  size         Int                                   // 明文字节数（加密前；上限校验与展示用）
+  blob         Bytes                                 // AES-256-GCM v1 密文
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  credential Credential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+
+  @@index([credentialId])
+  @@map("credential_files")
+}
+
+/// 系统设置（spec §3.3 定稿 Q4：key/value 最小形，不做通用 KV CRUD）。
+/// 首键 credential_file_max_mb（int，MB）：缺行默认 20，范围 1–100，硬顶 100 admin 不可越。
+model SystemSetting {
+  key       String   @id
+  value     String // 字符串存储，消费方自行转型
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
 }
 
 /// 通知队列（票 #35，design §8.6：离线可达的关键事件通知，#36 事件源经 emitNotification 写入）

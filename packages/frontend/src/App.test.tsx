@@ -14,6 +14,8 @@ const state = vi.hoisted(() => ({
   allConnections: undefined as Array<Record<string, unknown>> | undefined,
   onlineUsers: [] as Array<Record<string, unknown>>,
   projects: [] as Array<Record<string, unknown>>,
+  // 凭据保管库（批次 C 5.2）：useCredentials 受控数据（确认框计数用例消费）
+  credentials: [] as Array<Record<string, unknown>>,
   // #48 归档列表（useArchivedProjects 消费）+ 受控 total
   archivedProjects: [] as Array<Record<string, unknown>>,
   archivedTotal: undefined as number | undefined,
@@ -43,6 +45,20 @@ const projectMutations = vi.hoisted(() => ({
 }));
 
 // mock 数据层：useMe 返回 admin，列表 hooks 返回扁平分页 body（真实运行时形状，T4 教训）
+// 凭据保管库批次 B：App 消费的凭据 hooks 边界 mock（factory 键集须覆盖 App + CredentialModal 的
+// 全部运行时导入——缺 key 炸 "No export defined on the mock"）
+const credMocks = vi.hoisted(() => ({ createAsync: vi.fn(), updateAsync: vi.fn() }));
+vi.mock('./api/credentialQueries', () => ({
+  useCredentials: vi.fn(() => ({ data: state.credentials, isPending: false })),
+  useCreateCredential: vi.fn(() => ({ mutateAsync: credMocks.createAsync })),
+  useUpdateCredential: vi.fn(() => ({ mutateAsync: credMocks.updateAsync })),
+  useRevealCredential: vi.fn(() => ({ mutateAsync: vi.fn() })),
+  useDeleteCredential: vi.fn(() => ({ mutateAsync: vi.fn() })),
+  useDeleteCredentialFile: vi.fn(() => ({ mutateAsync: vi.fn() })),
+  uploadCredentialFile: vi.fn(),
+  downloadCredentialFile: vi.fn(),
+}));
+
 vi.mock('./api/queries', () => ({
   useMe: vi.fn(() => ({ data: { id: 'u1', username: 'admin', nickname: '管理员', role: 'admin', isActive: true, lastActiveAt: null, createdAt: '2026-01-01' }, isPending: false, isError: false })),
   // #49 捕获 page/pageSize 实参（底表恒 page=1；展示受控翻页）；C4 后底表 pageSize 500
@@ -157,6 +173,7 @@ beforeEach(() => {
   state.allConnections = undefined;
   state.onlineUsers = [];
   state.projects = [];
+  state.credentials = [];
   state.archivedProjects = [];
   state.archivedTotal = undefined;
   state.stats = undefined;
@@ -231,6 +248,24 @@ describe('连接卡片区接线（T5）', () => {
 
     await events.click(screen.getByRole('button', { name: '删除' }));
     await waitFor(() => expect(connMutations.deleteAsync).toHaveBeenCalledWith('c1'));
+  });
+
+  it('删除连接确认框列出附加凭据计数（#97/spec §8.1）：N>0 显示计数行；无附加凭据仅 v1 文案', async () => {
+    state.projects = [{ id: 'p1', name: '默认项目', icon: 'folder', status: 'active', createdBy: user, updatedBy: user, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }];
+    state.connections = [hostConn];
+    state.credentials = [
+      { id: 'cred-1', projectId: 'p1', connectionId: 'c1', type: 'SECURE_NOTE', label: '随删笔记1', files: [], createdBy: user, updatedBy: user, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+      { id: 'cred-2', projectId: 'p1', connectionId: 'c1', type: 'PASSWORD_PAIR', label: '随删笔记2', files: [], createdBy: user, updatedBy: user, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+      { id: 'cred-3', projectId: 'p1', connectionId: null, type: 'SECURE_NOTE', label: '通用凭据保留', files: [], createdBy: user, updatedBy: user, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+    ];
+    const events = userEvent.setup();
+    renderApp();
+
+    // 进项目视图（选中侧栏项目 → 连接卡片带 chip 数据 → 确认框计数有源）
+    await events.click(screen.getByText('默认项目'));
+    await events.click(screen.getAllByRole('button', { name: '更多操作' })[0]!);
+    await events.click(screen.getByText('删除'));
+    expect(screen.getByText('确定要删除此连接资源吗？此操作不可恢复。将同时删除 2 条附加凭据。')).toBeInTheDocument();
   });
 
   it('克隆连接（#43）：菜单 → 克隆连接 → mutateAsync(id) → 编辑弹窗载入克隆件 detail', async () => {
@@ -624,5 +659,25 @@ describe('#48 项目管理增强(归档/复制/转让/归档视图)', () => {
     fireEvent.click(screen.getByRole('button', { name: '恢复 已归档项目' }));
     await waitFor(() => expect(projectMutations.restoreAsync).toHaveBeenCalledWith('p-arch'));
     expect(await screen.findByText('项目已恢复')).toBeInTheDocument();
+  });
+});
+
+// ── 项目容器页双 tab（凭据保管库批次 B，AC14 + 审查 M7）──
+describe('项目容器页双 tab（凭据保管库批次 B）', () => {
+  it('全局视图无 tab；选中项目出双 tab（连接选中）；切凭据后再切项目 → 重置回连接 tab（M7）', async () => {
+    state.projects = [
+      { id: 'p1', name: '默认项目', createdBy: { id: 'u1', nickname: '管理员' }, updatedBy: { id: 'u1', nickname: '管理员' }, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+      { id: 'p2', name: '第二项目', createdBy: { id: 'u1', nickname: '管理员' }, updatedBy: { id: 'u1', nickname: '管理员' }, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+    ];
+    const events = userEvent.setup();
+    renderApp();
+
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    await events.click(screen.getByText('默认项目'));
+    expect(screen.getByRole('tab', { name: /连接/ })).toHaveAttribute('aria-selected', 'true');
+    await events.click(screen.getByRole('tab', { name: /凭据/ }));
+    expect(screen.getByRole('tab', { name: /凭据/ }).getAttribute('aria-selected')).toBe('true');
+    await events.click(screen.getByText('第二项目'));
+    expect(screen.getByRole('tab', { name: /连接/ }).getAttribute('aria-selected')).toBe('true');
   });
 });

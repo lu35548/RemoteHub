@@ -18,6 +18,9 @@ export function createPrismaMock() {
     connection: modelFns(),
     auditLog: modelFns(),
     notificationQueue: modelFns(),
+    credential: modelFns(),
+    credentialFile: modelFns(),
+    systemSetting: modelFns(),
     $transaction: vi.fn(async (arg: unknown) =>
       typeof arg === 'function' ? (arg as (tx: unknown) => unknown)(prismaMock) : Promise.all(arg as Promise<unknown>[])),
     $queryRaw: vi.fn(),
@@ -30,7 +33,9 @@ function modelFns() {
   return {
     findMany: vi.fn(),
     findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
     findFirst: vi.fn(),
+    findFirstOrThrow: vi.fn(),
     count: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),

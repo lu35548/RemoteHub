@@ -39,8 +39,9 @@ const EXPECTED_OPERATIONS_BY_TAG: Record<string, number> = {
   Audit: 2, // 含 /export CSV
   Monitoring: 6, // dashboard + stats×3 + users/{id}/reset-link + users/{id}/mfa-reset(批 16)
   Backups: 3, // POST /(手动触发,跨行定义)+ GET 列表 + download
-  Admin: 2, // /export + /import(422 VAL_001 / 413 SYS_003)
+  Admin: 4, // /export + /import(422 VAL_001 / 413 SYS_003) + 凭据文件上限 GET/PUT(批次 A)
   Notifications: 3, // #54 read-all
+  Credentials: 9, // 凭据保管库批次 A:list/create/get/patch/delete/reveal/files×3(嵌套前缀 /api/v1/projects/{id}/credentials)
 };
 const EXPECTED_TOTAL_OPERATIONS = Object.values(EXPECTED_OPERATIONS_BY_TAG).reduce((a, b) => a + b, 0); // = 64(批16 +4 后 #67 砍挑战流 setup/confirm -2)
 

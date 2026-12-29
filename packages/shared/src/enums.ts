@@ -8,8 +8,23 @@ export const PROTOCOLS = [
 ] as const;
 export type Protocol = typeof PROTOCOLS[number];
 
-export const VPN_TYPES = ['SSL_VPN', 'IPSEC', 'WIREGUARD', 'OPENVPN', 'OTHER'] as const;
+// 凭据保管库 spec §11：追加 CUSTOM（客户专有客户端）——连接表单选 CUSTOM 引导附加客户端包凭据
+export const VPN_TYPES = ['SSL_VPN', 'IPSEC', 'WIREGUARD', 'OPENVPN', 'OTHER', 'CUSTOM'] as const;
 export type VpnType = typeof VPN_TYPES[number];
+
+// 凭据保管库 spec §3.4：六类凭据模板（枚举值以 spec 为准，不照抄原型 HTML 演示命名）
+export const CREDENTIAL_TYPES = ['PASSWORD_PAIR', 'API_KEY', 'PRIVATE_KEY', 'SECURE_NOTE', 'CONNECTION_STRING', 'CLIENT_PACKAGE'] as const;
+export type CredentialType = typeof CREDENTIAL_TYPES[number];
+
+/** 六类模板展示元数据（label/icon/desc 对齐原型 prototypes/credential-ui.html CRED_TYPES，批次 B 前端直接消费） */
+export const CREDENTIAL_TYPE_META: Record<CredentialType, { label: string; icon: string; desc: string }> = {
+  PASSWORD_PAIR: { label: '账号密码对', icon: '🔑', desc: '用户名 + 密码' },
+  API_KEY: { label: 'API Key / 令牌', icon: '🔐', desc: '密钥 / Bearer 令牌' },
+  PRIVATE_KEY: { label: '私钥 (PEM)', icon: '📄', desc: 'SSH / PGP 私钥文本' },
+  SECURE_NOTE: { label: '安全笔记', icon: '📝', desc: '自由文本机密' },
+  CONNECTION_STRING: { label: '连接串', icon: '🔗', desc: '数据库 / 服务连接串' },
+  CLIENT_PACKAGE: { label: '客户专有客户端包', icon: '📦', desc: '多文件 + 账号密码 + 说明' },
+};
 
 export const USER_ROLES = ['admin', 'user'] as const;
 export type UserRole = typeof USER_ROLES[number];
@@ -31,12 +46,15 @@ export const AUDIT_ACTIONS = [
   'PROJECT_ARCHIVE', 'PROJECT_RESTORE', 'PROJECT_TRANSFER', 'PROJECT_COPY',
   'MEMBER_ADD', 'MEMBER_UPDATE', 'MEMBER_REMOVE',
   'CONNECTION_CREATE', 'CONNECTION_UPDATE', 'CONNECTION_DELETE', 'CONNECTION_ACCESS',
+  // 凭据保管库（spec §10）：粒度凭据级；级联删除不落 CREDENTIAL_DELETE（数量并入
+  // CONNECTION_DELETE/PROJECT_DELETE 的 detail.credentialCount）；不发通知不广播 WS（§10.1）
+  'CREDENTIAL_CREATE', 'CREDENTIAL_UPDATE', 'CREDENTIAL_DELETE', 'CREDENTIAL_REVEAL', 'CREDENTIAL_FILE_DOWNLOAD',
   'SYSTEM_BACKUP', 'SYSTEM_RESTORE', 'SYSTEM_CONFIG_CHANGE',
   'SECURITY_SUSPICIOUS_IP',
 ] as const;
 export type AuditAction = typeof AUDIT_ACTIONS[number];
 
-export const AUDIT_RESOURCES = ['user', 'project', 'connection', 'member', 'system', 'security'] as const;
+export const AUDIT_RESOURCES = ['user', 'project', 'connection', 'member', 'system', 'security', 'credential'] as const;
 export type AuditResource = typeof AUDIT_RESOURCES[number];
 
 export const AUDIT_RESULTS = ['success', 'failure'] as const;
@@ -47,6 +65,9 @@ export function isProtocol(value: string): value is Protocol {
 }
 export function isVpnType(value: string): value is VpnType {
   return (VPN_TYPES as readonly string[]).includes(value);
+}
+export function isCredentialType(value: string): value is CredentialType {
+  return (CREDENTIAL_TYPES as readonly string[]).includes(value);
 }
 export function isUserRole(value: string): value is UserRole {
   return (USER_ROLES as readonly string[]).includes(value);

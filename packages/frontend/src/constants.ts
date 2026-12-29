@@ -1,7 +1,21 @@
 // 枚举短码 → 中文显示文案（v1 enum 的文案值在 v2 拆为「机器码 + 展示层映射」）。
 // 仅含 PROTOCOL：v2 的 vpnType 语义是 VPN 协议类型，与 v1 VpnType（登录方式：网页登录/客户端/L2TP）
-// 是两个概念，T5 迁移 ConnectionModal 时按 shared 语义另行处理。
-import type { AuditAction, AuditResource, MemberRole, NotificationType, Protocol, VpnType } from '@remotehub/shared';
+// 是两个概念，T5 迁移 ConnectionModal.tsx 是前端唯一 .ts 文件含组件引用映射（CREDENTIAL_TYPE_ICONS）——
+// react-refresh only-export-components 规则不约束 .ts 文件，故放此不放 Icons.tsx。
+import type { ComponentType } from 'react';
+import { KeyRound, KeySquare, FileKey, FileText, Link2, Package } from 'lucide-react';
+import type { AuditAction, AuditResource, CredentialType, MemberRole, NotificationType, Protocol, VpnType } from '@remotehub/shared';
+
+/** 六类凭据类型图标映射（add-credential-vault 批次 B；lucide 线条图标随主题），
+ * 消费方：ConnectionCard chip 行 / CredentialsPanel 类型徽标 / CredentialModal 类型选择器 */
+export const CREDENTIAL_TYPE_ICONS: Record<CredentialType, ComponentType<{ size?: number | string; className?: string }>> = {
+  PASSWORD_PAIR: KeyRound,
+  API_KEY: KeySquare,
+  PRIVATE_KEY: FileKey,
+  SECURE_NOTE: FileText,
+  CONNECTION_STRING: Link2,
+  CLIENT_PACKAGE: Package,
+};
 
 // 协议族分类（ConnectionModal/ConnectionCard 共用的领域概念）
 export const PROPRIETARY_PROTOCOLS: Protocol[] = ['TODESK', 'SUNLOGIN', 'TEAMVIEWER', 'ANYDESK', 'RUSTDESK'];
@@ -43,6 +57,8 @@ export const VPN_TYPE_LABELS: Record<VpnType, string> = {
   WIREGUARD: 'WireGuard',
   OPENVPN: 'OpenVPN',
   OTHER: '其他客户端',
+  // 凭据保管库 spec §11：CUSTOM（客户专有客户端）；连接表单 CUSTOM→客户端包引导属批次 C（5.3）
+  CUSTOM: '专有客户端',
 };
 
 // 卡片复制位目标标识 → 反馈文案表（#52 copyTarget 魔法串收敛：'host_main'/'user_row'/'pass_row'
@@ -130,6 +146,12 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   SYSTEM_RESTORE: '系统恢复',
   SYSTEM_CONFIG_CHANGE: '系统配置变更',
   SECURITY_SUSPICIOUS_IP: '可疑 IP 告警',
+  // 凭据保管库（spec §10，任务 3.5）：五动作审计 label（粒度凭据级；级联删除不落 CREDENTIAL_DELETE）
+  CREDENTIAL_CREATE: '创建凭据',
+  CREDENTIAL_UPDATE: '更新凭据',
+  CREDENTIAL_DELETE: '删除凭据',
+  CREDENTIAL_REVEAL: '揭示凭据',
+  CREDENTIAL_FILE_DOWNLOAD: '下载凭据文件',
 };
 
 export const AUDIT_RESOURCE_LABELS: Record<AuditResource, string> = {
@@ -139,6 +161,7 @@ export const AUDIT_RESOURCE_LABELS: Record<AuditResource, string> = {
   member: '成员',
   system: '系统',
   security: '安全',
+  credential: '凭据',
 };
 
 // 项目成员角色 → 中文标签（票 #40 成员弹窗；值域 = shared MEMBER_ROLES 三档，照 AUDIT_ACTION_LABELS 先例）
@@ -147,6 +170,9 @@ export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
   editor: '编辑者',
   viewer: '查看者',
 };
+
+// 六类凭据模板 label/desc 不在本文件：批次 A 已在 shared CREDENTIAL_TYPE_META 集中提供
+// （label/icon/desc 对齐原型 credential-ui.html:549-556 实机拍板值），前端直接消费避免双源漂移。
 
 // 角色徽章配色（owner 金 / editor 蓝 / viewer 灰；批 13a 从 ProjectMembersModal 与
 // ProjectTransferModal 双组件内联常量收敛至此，两组件 import 消费，样式值零变更）

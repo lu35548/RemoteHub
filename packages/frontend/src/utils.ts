@@ -32,6 +32,13 @@ export const formatUptime = (seconds: number): string => {
 export const errMsg = (e: unknown, fallback: string): string =>
   (e as ApiErrorResponse)?.error?.message || fallback;
 
+/** 字节数 → 人类可读大小（凭据客户端包文件列表/超限提示共用）：<1KB 按 B、<1MB 按 KB、其余 MB（一位小数） */
+export const formatSize = (bytes: number): string => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
 /** ISO 时间 → MM-DD HH:mm（admin 页共用）。手动拼装：toLocaleString 分隔符随 ICU 版本漂移（full-icu 为 /），注释口径 MM-DD 须确定性 */
 export const formatTime = (iso: string): string => {
   const d = new Date(iso);

@@ -53,6 +53,22 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 //    直接放行,后续全局栈(限流/净化/CORS)对本端点照常生效。
 app.use('/api/v1/admin/import', express.json({ limit: '50mb' }));
 
+// 0.5 凭据保管库(spec §7.1 批次 A):凭据文件上传专属 parser——同样必须预挂于全局 1mb parser
+//     之前(import 先例同款机制)。limit 140mb:100MB 硬顶文件 base64 膨胀 ~1.33x(≈133MB)
+//     + JSON 壳余量;业务层仍按加密前明文字节数双重校验(超上限 422 VAL_001,超 parser 413)。
+//     真坑是「后挂无效」:全局 parser 先消费 body 流,路由级后挂的大 limit 永不生效——预挂必要;
+//     Express 5 app.use 参数段本身可命中(旧注释「参数段永不匹配」已实测证伪,审查 B7 2026-12-29);
+//     函数式条件挂载(#50 import 预检中间件先例同构)功能等价,保留。
+const CREDENTIAL_UPLOAD_PARSER = express.json({ limit: '140mb' });
+app.use((req: Request, _res: Response, next: NextFunction) => {
+  if (req.method === 'POST'
+    && /^\/api\/v1\/projects\/[^/]+\/credentials\/[^/]+\/files$/.test(req.path)) {
+    CREDENTIAL_UPLOAD_PARSER(req, _res, next);
+    return;
+  }
+  next();
+});
+
 // 1. JSON body parser
 app.use(express.json({ limit: '1mb' }));
 
@@ -152,6 +168,7 @@ import { authRoutes } from './routes/authRoutes.js';
 import { userRoutes } from './routes/userRoutes.js';
 import { projectRoutes } from './routes/projectRoutes.js';
 import { memberRoutes } from './routes/memberRoutes.js';
+import { credentialRoutes } from './routes/credentialRoutes.js';
 import { connectionRoutes } from './routes/connectionRoutes.js';
 import { auditRoutes } from './routes/auditRoutes.js';
 import { monitoringRoutes } from './routes/monitoringRoutes.js';
@@ -180,6 +197,8 @@ app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/projects', projectRoutes);
 app.use('/api/v1/projects/:id/members', memberRoutes);
+// 凭据保管库（批次 A）：嵌套挂载复用 projectRoleMiddleware 的 projects 分支（params.id=projectId）
+app.use('/api/v1/projects/:id/credentials', credentialRoutes);
 app.use('/api/v1/connections', connectionRoutes);
 app.use('/api/v1/audit-logs', auditRoutes);
 app.use('/api/v1/admin', monitoringRoutes);

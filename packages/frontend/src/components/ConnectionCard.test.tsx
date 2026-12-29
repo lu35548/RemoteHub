@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ConnectionListItem } from '@remotehub/shared';
+import type { ConnectionListItem, CredentialDetail } from '@remotehub/shared';
 import type { LaunchConnectionResult } from '../api/queries';
 import { UIProvider } from './UIComponents';
 import ConnectionCard from './ConnectionCard';
@@ -330,5 +330,72 @@ describe('#48 ConnectionCard 只读态(readOnly)', () => {
     renderCard();
 
     expect(screen.getByRole('button', { name: '更多操作' })).toBeInTheDocument();
+  });
+});
+
+// ── 附加凭据 chip 行（add-credential-vault 批次 B，AC13：tag 行之后 1~3 全显 / >3 折叠 +N /
+// 点击开二级 Modal）──
+describe('ConnectionCard 附加凭据 chip 行（批次 B）', () => {
+  const chipCred = (id: string, label: string): CredentialDetail => ({
+    id, projectId: 'p1', connectionId: 'c1', type: 'PASSWORD_PAIR',
+    label, username: null, notes: null, downloadUrl: null,
+    files: [], createdBy: user, updatedBy: user,
+    createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+  });
+
+  it('1~3 条全显（类型图标 + label，title 含类型名）', () => {
+    renderCard({
+      credentials: [chipCred('k1', '服务器 root 账号'), chipCred('k2', '运维 Token'), chipCred('k3', '跳板机私钥')],
+    });
+
+    expect(screen.getByTitle('服务器 root 账号 · 账号密码对')).toBeInTheDocument();
+    expect(screen.getByTitle('运维 Token · 账号密码对')).toBeInTheDocument();
+    expect(screen.getByTitle('跳板机私钥 · 账号密码对')).toBeInTheDocument();
+    expect(screen.queryByText(/^\+\d+$/)).not.toBeInTheDocument();
+  });
+
+  it('4 条 → 3 全显 + 折叠「+1」；点击展开全部 + 「收起」', async () => {
+    const events = userEvent.setup();
+    renderCard({
+      credentials: [
+        chipCred('k1', '凭据A'), chipCred('k2', '凭据B'), chipCred('k3', '凭据C'), chipCred('k4', '凭据D'),
+      ],
+    });
+
+    expect(screen.getByTitle('凭据A · 账号密码对')).toBeInTheDocument();
+    expect(screen.getByTitle('凭据B · 账号密码对')).toBeInTheDocument();
+    expect(screen.getByTitle('凭据C · 账号密码对')).toBeInTheDocument();
+    expect(screen.queryByTitle('凭据D · 账号密码对')).not.toBeInTheDocument();
+    expect(screen.getByText('+1')).toBeInTheDocument();
+
+    await events.click(screen.getByText('+1'));
+    expect(screen.getByTitle('凭据D · 账号密码对')).toBeInTheDocument();
+    expect(screen.getByText('收起')).toBeInTheDocument();
+  });
+
+  it('点击 chip → onCredentialClick 收到该附加凭据（开二级 Modal 由 App 编排）', async () => {
+    const onCredentialClick = vi.fn();
+    const events = userEvent.setup();
+    const target = chipCred('k2', '运维 Token');
+    renderCard({ credentials: [chipCred('k1', '凭据A'), target], onCredentialClick });
+
+    await events.click(screen.getByTitle('运维 Token · 账号密码对'));
+    expect(onCredentialClick).toHaveBeenCalledWith(target);
+  });
+
+  it('不传 credentials（全局视图/无附加凭据）→ chip 行不渲染', () => {
+    renderCard();
+
+    expect(screen.queryByText(/^\+\d+$/)).not.toBeInTheDocument();
+    expect(screen.queryByText('收起')).not.toBeInTheDocument();
+  });
+
+  it('chip 行位于 tag 行之后（DOM 顺序断言，审查 M7）', () => {
+    renderCard({ credentials: [chipCred('k1', '凭据A')] });
+
+    const tag = screen.getByText('#生产环境');
+    const chip = screen.getByTitle('凭据A · 账号密码对');
+    // DOCUMENT_POSITION_FOLLOWING：chip 在 tag 的后文位置
+    expect(tag.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

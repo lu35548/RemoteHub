@@ -13,6 +13,7 @@ import { Router, type Router as RouterType } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { roleMiddleware } from '../middleware/role.js';
 import * as adminDataController from '../controllers/adminDataController.js';
+import * as credentialController from '../controllers/credentialController.js';
 
 export const adminRoutes: RouterType = Router();
 
@@ -74,3 +75,63 @@ adminRoutes.post('/export', authMiddleware, roleMiddleware('admin'), adminDataCo
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 adminRoutes.post('/import', authMiddleware, adminDataController.importRoleGate, adminDataController.importData);
+
+// ─── 凭据保管库 settings（spec §3.3 批次 A：文件上限 admin 专属读写，不做通用 KV CRUD）───
+
+/**
+ * @swagger
+ * /api/v1/admin/settings/credential-file-max:
+ *   get:
+ *     summary: 读取凭据单文件上限 MB(admin)
+ *     tags: [Admin]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: 当前上限(缺行默认 20,硬顶 100)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/SuccessResponse'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ */
+adminRoutes.get('/settings/credential-file-max', authMiddleware, roleMiddleware('admin'), credentialController.getCredentialFileMax);
+/**
+ * @swagger
+ * /api/v1/admin/settings/credential-file-max:
+ *   put:
+ *     summary: 设置凭据单文件上限 MB(admin,范围 1-100,越顶 422;落 SYSTEM_CONFIG_CHANGE 审计)
+ *     tags: [Admin]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [maxMb]
+ *             properties:
+ *               maxMb: { type: integer, minimum: 1, maximum: 100, description: 单文件上限(MB) }
+ *     responses:
+ *       200:
+ *         description: 设置后的上限
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/SuccessResponse'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       422:
+ *         description: 超过硬顶 100 或非法值(VAL_001,admin 也不可越)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ */
+adminRoutes.put('/settings/credential-file-max', authMiddleware, roleMiddleware('admin'), credentialController.setCredentialFileMax);

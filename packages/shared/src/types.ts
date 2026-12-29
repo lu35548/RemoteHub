@@ -1,4 +1,4 @@
-import type { Protocol, VpnType, UserRole, MemberRole, AuditAction, AuditResource, AuditResult } from './enums.js';
+import type { Protocol, VpnType, UserRole, MemberRole, AuditAction, AuditResource, AuditResult, CredentialType } from './enums.js';
 
 export interface ApiResponse<T> {
   success: true;
@@ -468,8 +468,39 @@ export interface ExportMember {
   addedAt: string;
 }
 
+/** 导出文件内单条凭据文件。blob = AES-256-GCM 密文（v1 四段 base64 串的 UTF-8 字节）再经
+ * base64 编码的字符串——与 payload 同口径密文原样搬运（不重加密），同 KEY 前提下可解密。 */
+export interface ExportCredentialFile {
+  filename: string;
+  /** 加密前明文字节数（上限校验与展示口径，spec §7.1） */
+  size: number;
+  blob: string;
+  /** 可选：文件创建时刻 ISO 串（快照语义完整恢复；旧凭据数据无此字段时缺省 = 导入时刻） */
+  createdAt?: string;
+}
+
+/** 导出文件内单条凭据。payload 密文原样搬运（同 encryptedPass 口径，不重加密）；
+ * 明文元数据（type/label/挂靠/时间戳/操作人）随行，导入按 id upsert。 */
+export interface ExportCredential {
+  id: string;
+  projectId: string;
+  connectionId: string | null;
+  type: CredentialType;
+  label: string;
+  username: string | null;
+  notes: string | null;
+  downloadUrl: string | null;
+  payload: string;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: string;
+  updatedAt: string;
+  files: ExportCredentialFile[];
+}
+
 /** POST /admin/export 响应 data = 导出文件全文（前端自行落盘为 .json）。
- * 审计日志表不含（AuditLog 不导出）；encryptionKeyFingerprint 供导入端校验（不匹配 422 拒绝）。 */
+ * 审计日志表不含（AuditLog 不导出）；encryptionKeyFingerprint 供导入端校验（不匹配 422 拒绝）。
+ * credentials 为凭据保管库扩展（spec §9.1）：新导出恒有键，旧导出文件无键（导入端兼容=零凭据）。 */
 export interface ExportData {
   version: 1;
   exportedAt: string;
@@ -479,6 +510,7 @@ export interface ExportData {
   projects: ExportProject[];
   connections: ExportConnection[];
   members: ExportMember[];
+  credentials: ExportCredential[];
 }
 
 /** POST /admin/import 响应 data：事务 upsert 计数。 */
@@ -490,4 +522,73 @@ export interface ImportResult {
   usersUpdated: number;
   /** 导入时新建的用户 username（库中无此 id，密码为随机占位）——admin 据此走重置流程恢复其访问 */
   usersRequirePasswordReset: string[];
+  /** 导入凭据条数（旧导出文件无 credentials 键 = 0） */
+  credentials: number;
+  /** 非阻断警告（spec §9.3）：如逐文件超限拒收（凭据本体仍导入，文件列表缺该文件） */
+  warnings: string[];
 }
+
+// ─── 凭据保管库（spec docs/specs/2026-12-28-credential-vault.md §3.4）───
+
+/** payload 机密字段判别联合：**整包 JSON 加密**后入 Credential.payload 列（含 type 判别字段，
+ * 揭示响应直接返回解析对象）。明文元数据（label/username/notes/downloadUrl）走独立明文列。 */
+export type CredentialPayload =
+  | { type: 'PASSWORD_PAIR'; password: string }
+  | { type: 'API_KEY'; key: string }
+  | { type: 'PRIVATE_KEY'; pem: string; passphrase?: string }
+  | { type: 'SECURE_NOTE'; content: string }
+  | { type: 'CONNECTION_STRING'; connectionString: string }
+  | { type: 'CLIENT_PACKAGE'; password?: string };
+
+/** 凭据文件元数据（filename/size 明文列；blob 密文永不入响应） */
+export interface CredentialFileMeta {
+  id: string;
+  filename: string;
+  size: number;
+  createdAt: string;
+}
+
+/** 凭据条目（列表/详情同形；payload 密文不回传，机密走揭示端点）。
+ * labelWarning：同挂靠（projectId+connectionId）下重名软警告，非阻断。 */
+export interface CredentialDetail {
+  id: string;
+  projectId: string;
+  connectionId: string | null;
+  type: CredentialType;
+  label: string;
+  username: string | null;
+  notes: string | null;
+  downloadUrl: string | null;
+  files: CredentialFileMeta[];
+  createdBy: { id: string; nickname: string };
+  updatedBy: { id: string; nickname: string };
+  createdAt: string;
+  updatedAt: string;
+  labelWarning?: string;
+}
+
+export interface CreateCredentialRequest {
+  projectId: string;
+  /** 可选：挂唯一一条连接 = 附加凭据（随连接级联删除）；空 = 通用凭据 */
+  connectionId?: string | null;
+  type: CredentialType;
+  label: string;
+  username?: string | null;
+  notes?: string | null;
+  downloadUrl?: string | null;
+  payload: CredentialPayload;
+}
+
+export interface UpdateCredentialRequest {
+  /** 挂靠变更（通用 ↔ 附加，项目内）=「提升为通用凭据」的实现通道；projectId 本身不可改 */
+  connectionId?: string | null;
+  label?: string;
+  username?: string | null;
+  notes?: string | null;
+  downloadUrl?: string | null;
+  /** 可选：不传 = 保留原密文不动 */
+  payload?: CredentialPayload;
+}
+
+/** POST .../credentials/:credentialId/reveal 响应 data = 解析后的 payload 判别联合（机密字段一次全显，凭据级粒度） */
+export type CredentialRevealResponse = CredentialPayload;

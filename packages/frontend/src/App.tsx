@@ -1,17 +1,20 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, Plus, Layout, Network, Server, Menu, Archive, RotateCcw } from 'lucide-react';
+import { Search, Plus, Layout, Network, Server, Menu, Archive, RotateCcw, KeyRound } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import type { ConnectionDetail, ConnectionListItem, ConnectionListQuery, CreateConnectionRequest, ProjectListItem, ProjectDetail, UserPublic } from '@remotehub/shared';
+import type { ConnectionDetail, ConnectionListItem, ConnectionListQuery, CreateConnectionRequest, ProjectListItem, ProjectDetail, UserPublic, CredentialDetail, CreateCredentialRequest, UpdateCredentialRequest } from '@remotehub/shared';
 import { api, setAccessToken } from './api/client';
 import { useMe, useLogout, useProjects, useArchivedProjects, useArchiveProject, useRestoreProject, useCopyProject, useConnections, useConnectionStats, useGlobalConnectionStats, useCreateProject, useUpdateProject, useDeleteProject, useCreateConnection, useUpdateConnection, useDeleteConnection, useCloneConnection, NOTIFICATION_QUERY_KEY } from './api/queries';
 import type { ProjectListItemWithStatus } from './api/queries';
+import { useCreateCredential, useUpdateCredential, useCredentials } from './api/credentialQueries';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useWs } from './hooks/useWs';
 import { dispatchWsMessage } from './lib/notificationDispatch';
 import Sidebar from './components/Sidebar';
 import ConnectionCard from './components/ConnectionCard';
 import ConnectionModal from './components/ConnectionModal';
+import CredentialsPanel from './components/CredentialsPanel';
+import CredentialModal from './components/CredentialModal';
 import ProjectModal, { type ProjectFormInput } from './components/ProjectModal';
 import ProjectMembersModal from './components/ProjectMembersModal';
 import ProjectTransferModal from './components/ProjectTransferModal';
@@ -54,6 +57,9 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
   const updateConnectionMutation = useUpdateConnection();
   const deleteConnectionMutation = useDeleteConnection();
   const cloneConnectionMutation = useCloneConnection();
+  // 凭据保管库（add-credential-vault 批次 B）：新建/编辑 mutation（删除在 CredentialModal 内自持）
+  const createCredentialMutation = useCreateCredential();
+  const updateCredentialMutation = useUpdateCredential();
 
   // #49 项目列表拆双查询：底表（page=1 固定）供 ConnectionModal 项目下拉 + Via 依赖查找 + header 标题
   // （依赖数据需全量口径，维持原「一次拉全」语义）；展示查询（受控 page）供 Sidebar 翻页。
@@ -71,6 +77,12 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
 
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'all' | 'vpn'>('all');
+  // 项目容器页双 tab（spec §6.1 A1 拍板）：连接 N / 凭据 M；全局视图无 tab（凭据必挂项目）
+  const [activeTab, setActiveTab] = useState<'connections' | 'credentials'>('connections');
+  // 二级凭据 Modal（spec §6.3）：isOpen 与数据分立——关闭走 300ms 退出动画期间 editing 不突变
+  // （对齐 ConnectionModal isOpen/editingConnection 分离先例；editing=null = 新建态）
+  const [isCredentialModalOpen, setIsCredentialModalOpen] = useState(false);
+  const [activeCredential, setActiveCredential] = useState<CredentialDetail | null>(null);
   // #48 转让入口 → 打开弹窗（成员选择与提交在 ProjectTransferModal；转让者身份校验后端 owner 门兜底）
   const [transferProject, setTransferProject] = useState<ProjectListItem | null>(null);
 
@@ -158,6 +170,57 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
   // 与展示列表在「全局无过滤」时 queryKey 相同 → react-query 自动去重为单请求
   const { data: allConnectionsPage } = useConnections({});
   const allConnections = useMemo(() => allConnectionsPage?.data ?? [], [allConnectionsPage]);
+
+  // ── 凭据保管库（add-credential-vault 批次 B）──
+  // 项目全部凭据（通用 + 附加一源两用：凭据 tab 过滤通用 / 连接卡片 chip 按 connectionId 分派）
+  const { data: credentialsPage, isPending: credentialsPending } = useCredentials(activeProjectId);
+  const credentialsList = useMemo(() => credentialsPage ?? [], [credentialsPage]);
+  const credentialsForConnection = (connectionId: string) =>
+    credentialsList.filter((c) => c.connectionId === connectionId);
+
+  // 凭据写/揭示权限 = editor+（揭示同门，spec §5）：admin 直通 + 当前项目 owner/editor；归档只读态整体遮蔽
+  const activeProjectRole = useMemo(
+    () => [...projectsBase, ...projectsDisplay, ...archivedProjects].find((p) => p.id === activeProjectId)?.currentUserRole,
+    [projectsBase, projectsDisplay, archivedProjects, activeProjectId],
+  );
+  const canEditCredential =
+    !activeArchived && activeProjectId != null &&
+    (currentUser.role === 'admin' || activeProjectRole === 'owner' || activeProjectRole === 'editor');
+  // 当前项目内全量连接（凭据挂靠下拉 + 凭据列表挂靠名映射；不受搜索/tag 过滤影响）
+  const projectConnections = useMemo(
+    () => allConnections.filter((c) => c.projectId === activeProjectId),
+    [allConnections, activeProjectId],
+  );
+
+  /** chip 行 / 凭据列表行点击 → 拉 detail 后开二级 Modal（列表/详情同形，fetch 防缓存滞后仍拉一次） */
+  const handleOpenCredential = async (item: CredentialDetail) => {
+    try {
+      const detail = await queryClient.fetchQuery({
+        queryKey: ['credentials', 'detail', item.id],
+        queryFn: () => api.get<CredentialDetail>(`/projects/${item.projectId}/credentials/${item.id}`),
+      });
+      setActiveCredential(detail);
+      setIsCredentialModalOpen(true);
+    } catch {
+      toast('error', '加载失败', '无法获取凭据详情');
+    }
+  };
+
+  const handleOpenNewCredential = () => {
+    setActiveCredential(null);
+    setIsCredentialModalOpen(true);
+  };
+
+  /** Modal onSave 分派：新建 = CreateCredentialRequest、编辑 = UpdateCredentialRequest（形状由 Modal isNew 分支保证）；
+   * labelWarning = 同挂靠重名软警告（spec §3.5 非阻断），保存成功后向用户透出 */
+  const handleSaveCredential = async (data: CreateCredentialRequest | UpdateCredentialRequest, editingId?: string) => {
+    const saved = editingId
+      ? await updateCredentialMutation.mutateAsync({ projectId: activeProjectId!, credentialId: editingId, data: data as UpdateCredentialRequest })
+      : await createCredentialMutation.mutateAsync(data as CreateCredentialRequest);
+    toast('success', '保存成功', `凭据「${saved.label}」已加密入库`);
+    if (saved.labelWarning) toast('info', '重名提示', saved.labelWarning);
+    return saved;
+  };
 
   // #42 项目统计（协议分布 + chips 候选）：项目视图消费 per-project 端点；全局视图协议分布改走
   // 全局聚合端点（批 13b C3，原 OQ「stats 是 per-project，全局停查」的落地）——chips 候选全局仍由底表聚合
@@ -339,9 +402,12 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
   };
 
   const handleDeleteConnection = (id: string) => {
+    // #97/凭据 spec §8.1：确认框列出将级联删除的附加凭据数（数据源与 CONNECTION_DELETE 审计
+    // detail.credentialCount 同源 = 该连接的附加凭据集合）；计数 0 不显示该行（#97 验收口径）
+    const credentialCount = activeProjectId ? credentialsForConnection(id).length : 0;
     confirm({
       title: '删除确认',
-      message: '确定要删除此连接资源吗？此操作不可恢复。',
+      message: `确定要删除此连接资源吗？此操作不可恢复。${credentialCount > 0 ? `将同时删除 ${credentialCount} 条附加凭据。` : ''}`,
       variant: 'danger',
       confirmText: '删除',
       onConfirm: async () => {
@@ -414,6 +480,8 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
         viewMode={viewMode}
         onSelectProject={runThenCloseDrawer((id: string | null) => {
           setActiveProjectId(id);
+          // 切项目即回连接 tab（凭据 tab 数据属特定项目，不跨项目残留）
+          setActiveTab('connections');
           // #48 rev：主列表/全局视图选择即退出归档视图事实；归档区条目经 onSelectArchivedProject
           // 在其后重新记账（Sidebar 归档条目 onClick 顺序：onSelectProject → onSelectArchivedProject）
           setArchivedView(null);
@@ -431,6 +499,7 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
         // #48 rev：归档区条目点击 → 记录归档视图事实（含完整对象快照），只读态从事实派生
         onSelectArchivedProject={runThenCloseDrawer((p: ProjectListItemWithStatus) => {
           setActiveProjectId(p.id);
+          setActiveTab('connections');
           setArchivedView(p);
         })}
         onArchiveProject={runThenCloseDrawer(handleArchiveProject)}
@@ -544,17 +613,59 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
           </div>
         </header>
 
-        {/* #42 过滤栏：tag chips（多选并存，批 13b C2）+ 最近访问排序切换 + 协议分布 */}
-        <div className="px-4 md:px-8 border-b border-slate-800/50">
-          <ConnectionFilterBar
-            tagOptions={tagOptions}
-            selectedTags={urlTags}
-            onToggleTag={toggleTag}
-            sortByLastAccessed={urlSort === 'lastAccessed'}
-            onSortChange={changeSort}
-            protocolStats={activeProjectId ? statsQuery.data?.protocols : globalStatsQuery.data?.protocols}
-          />
-        </div>
+        {/* 项目容器页双 tab（spec §6.1 A1 拍板）：仅项目视图渲染；全局视图无凭据维度。
+            M6（审查）：id/aria-controls 面板关联 + 左右方向键切换；M5：连接计数 = 服务端 total（非页内分组数） */}
+        {activeProjectId && (
+          <div className="px-4 md:px-8 border-b border-slate-800/50">
+            <nav
+              className="flex gap-6"
+              role="tablist"
+              aria-label="项目工作台"
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                e.preventDefault();
+                const next = activeTab === 'connections' ? 'credentials' : 'connections';
+                setActiveTab(next);
+                document.getElementById(`project-tab-${next}`)?.focus();
+              }}
+            >
+              {([
+                ['connections', '连接', connectionsPage?.pagination.total ?? 0],
+                ['credentials', '凭据', credentialsList.length],
+              ] as const).map(([tab, label, count]) => (
+                <button
+                  key={tab}
+                  id={`project-tab-${tab}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab}
+                  aria-controls={tab === 'credentials' ? 'panel-credentials' : 'panel-connections'}
+                  tabIndex={activeTab === tab ? 0 : -1}
+                  onClick={() => setActiveTab(tab)}
+                  className={`flex items-center gap-2 py-3 text-sm font-medium border-b-2 -mb-px transition-colors ${activeTab === tab ? 'text-blue-400 border-blue-400' : 'text-slate-400 border-transparent hover:text-slate-200'}`}
+                >
+                  {tab === 'credentials' ? <KeyRound size={15} /> : <Server size={15} />}
+                  {label}
+                  <span className="text-[10px] bg-slate-900 border border-slate-800 px-1.5 py-0.5 rounded-full text-slate-500">{count}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
+        )}
+
+        {/* #42 过滤栏：tag chips（多选并存，批 13b C2）+ 最近访问排序切换 + 协议分布（凭据 tab 不适用隐藏） */}
+        {(activeTab === 'connections' || !activeProjectId) && (
+          <div className="px-4 md:px-8 border-b border-slate-800/50">
+            <ConnectionFilterBar
+              tagOptions={tagOptions}
+              selectedTags={urlTags}
+              onToggleTag={toggleTag}
+              sortByLastAccessed={urlSort === 'lastAccessed'}
+              onSortChange={changeSort}
+              protocolStats={activeProjectId ? statsQuery.data?.protocols : globalStatsQuery.data?.protocols}
+            />
+          </div>
+        )}
 
         {/* #48 归档项目只读提示条：直达连接失效态的显性说明 + 恢复入口（owner|admin 可见，对齐 restore 权限门）。
             role="status"（#48 rev a11y 修复）：归档/恢复切换只读态时 SR 主动播报 */}
@@ -578,6 +689,19 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
         )}
 
         <div className="flex-1 overflow-y-auto px-4 py-6 md:p-8 custom-scrollbar scroll-smooth">
+          {/* 项目容器页凭据 tab（spec §6.1）：通用凭据列表 + 新建入口（任务 3.1/AC14） */}
+          {activeProjectId && activeTab === 'credentials' ? (
+            <div id="panel-credentials" role="tabpanel" aria-labelledby="project-tab-credentials" className="max-w-[1920px] mx-auto">
+              <CredentialsPanel
+                credentials={credentialsList}
+                canEdit={canEditCredential}
+                isLoading={credentialsPending}
+                onOpenCredential={handleOpenCredential}
+                onCreate={handleOpenNewCredential}
+              />
+            </div>
+          ) : (
+          <>
           {hosts.length === 0 && vpns.length === 0 && (
             <div className="flex flex-col items-center justify-center h-full text-slate-500 pb-20 animate-in zoom-in-95 duration-500">
               <div className="w-24 h-24 bg-slate-900/50 border border-slate-800 rounded-full flex items-center justify-center mb-6">
@@ -589,7 +713,7 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
               <p className="text-sm opacity-60 mt-2">点击右上角新建按钮开始添加</p>
             </div>
           )}
-          <div className="max-w-[1920px] mx-auto space-y-10">
+          <div id="panel-connections" role="tabpanel" aria-labelledby="project-tab-connections" className="max-w-[1920px] mx-auto space-y-10">
             {vpns.length > 0 && (
               <section className="animate-in fade-in slide-in-from-bottom-4 duration-500">
                 {activeProjectId && (
@@ -608,6 +732,8 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
                       onEdit={handleEditConnection}
                       onDelete={handleDeleteConnection}
                       onClone={handleCloneConnection}
+                      credentials={activeProjectId ? credentialsForConnection(conn.id) : undefined}
+                      onCredentialClick={handleOpenCredential}
                     />
                   ))}
                 </div>
@@ -633,6 +759,8 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
                       onEdit={handleEditConnection}
                       onDelete={handleDeleteConnection}
                       onClone={handleCloneConnection}
+                      credentials={activeProjectId ? credentialsForConnection(conn.id) : undefined}
+                      onCredentialClick={handleOpenCredential}
                     />
                   ))}
                 </div>
@@ -650,6 +778,8 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
               />
             )}
           </div>
+          </>
+          )}
         </div>
       </main>
 
@@ -669,6 +799,17 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
         editingConnection={editingConnection}
         activeProjectId={activeProjectId}
         onAddProjectRequest={() => { setEditingProject(null); setIsProjectModalOpen(true); }}
+      />
+
+      {/* 二级凭据 Modal（add-credential-vault 批次 B：六类模板/揭示流/文件区/viewer lock，spec §6.3） */}
+      <CredentialModal
+        isOpen={isCredentialModalOpen}
+        onClose={() => setIsCredentialModalOpen(false)}
+        projectId={activeProjectId ?? ''}
+        connections={projectConnections}
+        editing={activeCredential}
+        canEdit={canEditCredential}
+        onSave={handleSaveCredential}
       />
 
       <UserManagementModal

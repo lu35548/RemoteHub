@@ -5,6 +5,7 @@ import { createAppError, handlePrismaUniqueViolation, hasErrorCode } from '../ut
 import { encrypt, decrypt } from '../utils/encryption.js';
 import { logger } from '../utils/logger.js';
 import { emitToProjectMembers } from './notificationService.js';
+import { countCredentialsByConnection } from './credentialService.js';
 import {
   validateConnectionName, validateHost, validatePort,
   validateProtocol, validateVpnType, validateTags,
@@ -403,6 +404,10 @@ export async function deleteConnection(connectionId: string) {
     throw createAppError('CONN_004');
   }
 
+  // #97/spec §8：附加凭据计数在删除**前**统计（删除后 DB cascade 即数不到）——进响应 data，
+  // 审计 detail.after.credentialCount 经 envelope 自动携带（clonedFrom 先例同通道），与前端
+  // 确认框计数同源（countCredentialsByConnection）
+  const credentialCount = await countCredentialsByConnection(connectionId);
   await prisma.connection.delete({ where: { id: connectionId } });
   // #36：删除成功后通知项目全体成员（projectId/name 取自删除前快照——删除后已不可查；
   // fire-and-forget，失败只记日志）
@@ -410,7 +415,7 @@ export async function deleteConnection(connectionId: string) {
     type: 'CONNECTION_UPDATED',
     payload: { projectId: connection.projectId, connectionId, action: 'deleted', name: connection.name },
   }).catch((err: Error) => logger.error('连接删除通知下发失败（不传播）', { projectId: connection.projectId, connectionId, error: err.message }));
-  return { id: connectionId };
+  return { id: connectionId, credentialCount };
 }
 
 /** #43 克隆连接（POST /connections/:id/clone）。
