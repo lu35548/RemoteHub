@@ -77,6 +77,30 @@
 
 ---
 
+## [2026-12-29] 批次 C 接线收口：5.1 export/import + 5.2 #97 计数 + 5.3 VPN CUSTOM + 5.4 AC11（批次 C 线）
+
+**Design decisions**：
+- 决策：5.1 导出 blob 形态 = 「v1 四段 base64 串 UTF-8 字节」再 base64 编码为字符串（与 payload 密文同口径原样搬运）；导入 `new Uint8Array(Buffer.from(b64,'base64'))` 归一 driver adapter Bytes 形状（uploadCredentialFile 先例同款）。备选：导出存 hex（体积 +100%，弃）。
+- 决策：5.1 逐文件上限校验放事务前（软校验，超限=可恢复状态，warnings 收集不拒绝）与 assertImportable 的硬校验（悬空引用=坏文件，422 快速失败零写入）分层——对齐 spec §9.2 两层语义。上限读 `getCredentialFileMaxMb()`（复用 service 函数含 NaN 守卫），清库口径**不清 systemSetting**——「按导入方当前上限」验收需要。
+- 决策：5.1 凭据文件导入 = `deleteMany + create` 快照重建（幂等重导文件集恒等），文件 createdAt 随导出快照恢复（ExportCredentialFile.createdAt 可选，旧数据缺省=导入时刻）。备选：逐文件 upsert by filename（同名不同内容语义模糊，弃）。
+- 决策：5.2 审计计数通道 = deleteConnection 返回 `{ id, credentialCount }`，detail.after.credentialCount 经 auditMiddleware envelope 自动携带（clonedFrom 先例同通道，零新机制）；计数在 `prisma.connection.delete` **之前**统计（删除后 cascade 即数不到）。备选：auditMiddleware 加自定义 detail 键（污染共享中间件，弃）。
+- 决策：5.2 前端确认框计数源 = `credentialsForConnection`（App 已有的项目凭据列表本地过滤，与 chip 行同源同缓存），零后端新端点。备选：连接列表接口带 credentialCount 列（DTO+前端类型两处改，非最小）。
+- 决策：5.3 CUSTOM 引导 = 静态提示行（任务钦定），不做「跳转新建附加凭据」入口——新建态连接无 id 无法附加凭据，入口需跨 Modal 回调链，超最小改动；spec §11 的「表单内引导不强制」语义静态行已满足。
+- 决策：5.4 恢复 = 文件级真替换（断开 server+test 两连接 → 删主库+-wal/-shm/-journal → copyFileSync 备份顶回 → 独立 PrismaBetterSQLite3 客户端对照）——比「业务清库后导入」更贴 AC11 语义且零生产代码（纯验收测试）。
+
+**Deviations**：
+- ImportResult 加了 `credentials` 计数字段（spec §9.3 只要求 warnings）——对齐既有 projects/connections/members 计数形状，3 行内成本；adminDataController 审计 counts 同步补键。
+- 5.1 集成测试重 IO 用例（导出 2MB blob JSON 往返/导入事务）显式 timeout 30s–120s——默认 5s 在负载下超时（实测单用例 274s 判死记录），vault 套件先例同款。
+
+**Tradeoffs**：
+- 5.4 恢复后对照用独立客户端直查 DB + decrypt/decryptBuffer，不复用 server app 实例打 HTTP——server 连接已断，重连需重建模块图；揭示/下载端点语义已由 vault 套件覆盖，AC11 验的是数据完整性，DB 层对照等价。
+
+**Open questions**：无新增。B 线遗留 OQ「前端 fileLimitMb 预检是否接 settings」最终裁定：**维持现状不接**（GET settings 挂 admin 门，非 admin 读不到；后端 422 VAL_001 兜底 + amber 引导已闭环，CredentialModal:209——给非 admin 暴露 settings 需改权限门，超最小改动）。
+
+**腐蚀事故记录**：本线 4 起，全部当场回读修正——(1) adminDataService Edit 笔误 `ExportMemberRoleFix` 伪类型；(2) 锚点 Edit 把 connections 趟 2 真代码替换成占位垃圾（立即恢复）；(3) ConnectionModal「no-op」Edit 实为插入重复警示行（组件测试 Found multiple elements 抓出）；(4) 测试用例 Edit 半成品死代码 + 误改按钮名（提交前自查发现）。教训复验：Edit 后 grep 锚点唯一性 + 中文标识符扫描（本线零残留）。
+
+---
+
 ## [2026-12-28] #85 凭据管理 UI 原型（proto agent 线）
 
 **Design decisions**
