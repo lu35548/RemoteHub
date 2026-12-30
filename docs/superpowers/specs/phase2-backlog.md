@@ -11,26 +11,27 @@
 ## 按承接位置归类（13 项）
 
 ### §19 前端——用户可感知缺口
-- [ ] 编辑换项目（跨项目移动连接）：需目标项目写权校验 + requiredVpnId 跨项目依赖处理（T5 Spec-S1，v1 可换 v2 锁定的 Deviation）
-- [ ] 编辑密码清空交互：v1「删光密码提交=清空」能力，现留空=保持不变（T5 挂「T6/phase2」，T6 实做动作系统未做此项）
-- [ ] 假重置按钮换真：toast 假文案无真 API，phase2 §6 密码重置落地时替换（T7）
-- [ ] 用户列表超 100 静默截断：与分页 UI 一并解（T7，后端 MAX_PAGE_SIZE=100）
-- [ ] 改密后 toast 加「请重新登录」预告（T11；强制登出本身是安全契约，不改）
 
-### §19 前端——v1 等价保留的怪癖
-- [ ] input name/autocomplete a11y issue（T3，v1 遗留）
-- [ ] setup Modal「暂不配置」文案与行为不符（T6）
-- [ ] copyTarget 魔法串重构（T6）
+> **2026-12-30 划账**：本节 12 项经 #87 全域盘点逐项实证已完成（9 项直接落地 + Zap 链路经 #58 演进消解），双源漂移就此清账。逐项证据见下。
+
+- [x] ~~编辑换项目（跨项目移动连接）~~ ✅ **#44** 落地（目标项目写权校验在案，connectionService.ts:57 注释锚点；requiredVpnId 跨项目处理由提交时警示兜底演进为 #90 独立票跟踪过滤缺口）
+- [x] ~~编辑密码清空交互~~ ✅ **#44** 同票落地
+- [x] ~~假重置按钮换真~~ ✅ **#29** 密码重置域落地（批 1 #28+#29 合流）
+- [x] ~~用户列表超 100 静默截断~~ ✅ **#49** 分页落地
+- [x] ~~改密后 toast 加「请重新登录」预告~~ ✅ **#29** 同票落地（改密撤 session 契约不变）
+- [x] ~~input name/autocomplete a11y issue~~ ✅ **#55** 落地
+- [x] ~~setup Modal「暂不配置」文案与行为不符~~ ✅ **#58** 连带砍除（frontend src 已无 RdpSetup/showRdpSetup 残留，#87 实证）
+- [x] ~~copyTarget 魔法串重构~~ ✅ **#52** 收敛（constants.ts:48 注释在案）
 - [x] ~~favicon.ico 404~~ ✅ P0-7 以 `favicon.svg` 解决（页面 link 声明，浏览器不再请求 .ico，#24 路径 6 复验 console 零 404；commit 9d8cc1e）
 
 ### 安全/审计（批 13a OQ 大裁决立项，2026-11-13）
-- [ ] **mfa 二段流审计口径**（批 2 #30 review 提出，2026-11-13 立项）：mfa/verify 成功/失败零审计（2FA 爆破不可见，OWASP 建议恢复码使用事件可见）；mfaPending 第一段被记 AUTH_LOGIN success 但无 session 建立语义失真。修复需新增审计 action 枚举（跨 shared AUDIT_ACTIONS + 前端 #23 标签映射）——契约变更，P2 安全域做。
-- [ ] **Zap「配置直连」引导链路砍除**（批 8 发现，2026-11-13 立项）：launch 端点时代该链路承诺（唤起 mstsc）与实际行为（下载 .rdp）矛盾，批 8 只修文案；整链砍除=triggerRdpProtocol/isRdpReady/showRdpSetup/downloadRdpFile 引用链一并删除。历史死链路清理，P2 做。
+- [x] ~~**mfa 二段流审计口径**~~ ✅ **#59** 落地（2FA 爆破可见性 + mfaPending 语义修正，批 13a 立项 → #59 兑现）
+- [x] ~~**Zap「配置直连」引导链路砍除**~~ ✅ **经 #58 演进消解**（2026-12-30 核验）：链路三个特征符号 triggerRdpProtocol/isRdpReady/showRdpSetup 全库零残留；`downloadRdpFile` 经 #58 迁移为真实下载路径在用（批 8 修正文案 → 下载成为真行为，矛盾不再存在——「砍除」的前提已消失）。grep 复核 packages/frontend/src 零命中。
 
 ### 部署/工程
 - [x] ~~nginx index.html 显式 no-cache 头~~ ✅ #24 验收修复补 `location = /index.html` 规则（commit 00901e5，`/` 与 `/index.html` 双命中，assets immutable 不变）
-- [ ] nginx `proxy_pass` DNS resolver 方案（T10：现仅启动时解析，backend 重建换 IP 需 restart frontend）
-- [ ] CI actions v4 → v5 升级（T9：v4 强制跑 Node 24，「Node.js 20 is deprecated」告警）
+- [x] ~~nginx `proxy_pass` DNS resolver 方案~~ ✅ **#52** 落地（docker/nginx.conf:32 resolver 配置在案，#87 实证）
+- [x] ~~CI actions v4 → v5 升级~~ ✅ **#52** 落地（actions 浮动 @v7，#87 实证）
 
 ## 处置纪律
 
