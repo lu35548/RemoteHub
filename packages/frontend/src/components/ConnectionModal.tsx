@@ -224,15 +224,18 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({
   }));
   const handleVpnTypeSelect = (t: VpnType) => setVpnFormData(prev => ({ ...prev, vpnType: t }));
 
+  // #94 未确认 tag 自动转正：失焦/提交时将输入框残留文本并入 tags（Enter 确认路径等价收编）
+  const commitPendingTag = () => {
+    const t = tagInput.trim();
+    if (!t) return;
+    setCurrentData(prev => prev.tags.includes(t) ? prev : { ...prev, tags: [...prev.tags, t] });
+    setTagInput('');
+  };
+
   const handleTagKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && tagInput.trim()) {
       e.preventDefault();
-      const newTags = [...currentData.tags];
-      if (!newTags.includes(tagInput.trim())) {
-        newTags.push(tagInput.trim());
-        setCurrentData(prev => ({ ...prev, tags: newTags }));
-      }
-      setTagInput('');
+      commitPendingTag();
     }
   };
 
@@ -298,9 +301,15 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({
 
     setIsSaving(true);
     try {
+      // #94 提交前把未确认 tag 文本并进本次提交快照：点击保存按钮时 input blur 与 click 同轮
+      // 批处理，onBlur 的 setState 不影响本 render 闭包，buildPayload 须用同步并好的快照
+      const pendingTag = tagInput.trim();
+      const tagsSnapshot = pendingTag && !currentData.tags.includes(pendingTag)
+        ? [...currentData.tags, pendingTag]
+        : currentData.tags;
       if (mode === 'VPN' && isCreatingVpnForHost) {
         // 快速建 VPN：保存后按后端返回的 detail 回填 id（v2 改造，v1 靠预生成 id）
-        const saved = await onSave(buildPayload(currentData, false, false));
+        const saved = await onSave(buildPayload({ ...currentData, tags: tagsSnapshot }, false, false));
         setHostFormData(prev => ({ ...prev, requiredVpnId: saved.id }));
         setSavedVpnName(saved.name);
         setMode('HOST');
@@ -311,7 +320,7 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({
         const editingId = mode === 'VPN' ? vpnEditingId ?? editingConnection?.id : editingConnection?.id;
         // host 联动编辑关联 VPN：vpnEditingId 指向 linkedVpn 而非 editingConnection（review S2 修复）
         const isLinkedVpnEdit = mode === 'VPN' && vpnEditingId != null && vpnEditingId !== editingConnection?.id;
-        await onSave(buildPayload(currentData, editingId != null, isLinkedVpnEdit), editingId);
+        await onSave(buildPayload({ ...currentData, tags: tagsSnapshot }, editingId != null, isLinkedVpnEdit), editingId);
         onClose();
       }
     } catch (error) {
@@ -475,7 +484,7 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({
                       {tag} <button type="button" onClick={() => removeTag(tag)} disabled={isSaving} className="hover:text-white"><X size={10} /></button>
                     </span>
                   ))}
-                  <input value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={handleTagKeyDown} disabled={isSaving} placeholder={currentData.tags.length ? '' : '例如: 生产环境...'} className="bg-transparent border-none outline-none text-sm text-white flex-1 min-w-[80px]" />
+                  <input aria-label="标签输入" value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={handleTagKeyDown} onBlur={commitPendingTag} disabled={isSaving} placeholder={currentData.tags.length ? '' : '例如: 生产环境...'} className="bg-transparent border-none outline-none text-sm text-white flex-1 min-w-[80px]" />
                 </div>
               </div>
               <div className="space-y-3">

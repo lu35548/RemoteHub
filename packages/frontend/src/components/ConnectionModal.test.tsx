@@ -415,4 +415,37 @@ describe('ConnectionModal 编辑换项目 + 密码清空（#44）', () => {
       expect(screen.getByRole('button', { name: new RegExp(name) })).toBeInTheDocument();
     }
   });
+
+  // #94 tag 未按 Enter 确认静默丢失：失焦/提交时未确认文本自动转为 tag（票面验收口径）
+  it('#94 失焦未确认 tag 自动转正：chip 出现且输入框清空', async () => {
+    const events = userEvent.setup();
+    renderModal({});
+    const tagBox = screen.getByRole('textbox', { name: '标签输入' });
+    await events.type(tagBox, '待确认标签');
+    await events.tab(); // 失焦触发自动转正
+    expect(screen.getByText('待确认标签')).toBeInTheDocument();
+    expect((tagBox as HTMLInputElement).value).toBe('');
+  });
+
+  it('#94 提交路径（创建）：未按 Enter 直接保存 → 未确认文本并入 payload.tags', async () => {
+    const onSave = vi.fn().mockResolvedValue(detail());
+    const events = userEvent.setup();
+    renderModal({ onSave });
+    await events.type(screen.getByPlaceholderText('例如: 财务部-应用服务器-01'), '应用服务器');
+    await events.type(screen.getByPlaceholderText('192.168.1.100'), '10.0.0.5');
+    await events.type(screen.getByRole('textbox', { name: '标签输入' }), '临时标记');
+    await events.click(screen.getByRole('button', { name: '立即创建' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect((onSave.mock.calls[0]?.[0] as Record<string, unknown>).tags).toBe('临时标记');
+  });
+
+  it('#94 提交路径（编辑）：回填 tags a,b 再输入未确认 c → payload.tags = a,b,c', async () => {
+    const onSave = vi.fn().mockResolvedValue(detail());
+    const events = userEvent.setup();
+    renderModal({ onSave, editingConnection: detail() }); // detail 回填 tags 'a,b'
+    await events.type(screen.getByRole('textbox', { name: '标签输入' }), 'c');
+    await events.click(screen.getByRole('button', { name: '保存修改' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect((onSave.mock.calls[0]?.[0] as Record<string, unknown>).tags).toBe('a,b,c');
+  });
 });
