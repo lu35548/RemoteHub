@@ -405,9 +405,18 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
     // #97/凭据 spec §8.1：确认框列出将级联删除的附加凭据数（数据源与 CONNECTION_DELETE 审计
     // detail.credentialCount 同源 = 该连接的附加凭据集合）；计数 0 不显示该行（#97 验收口径）
     const credentialCount = activeProjectId ? credentialsForConnection(id).length : 0;
+    // #97 剩余半截：VPN 依赖计数。dependents = 以此连接为前置 VPN 的连接数（VAL_001 同项目
+    // 约束保证全在当前项目视图内）。数据源与凭据计数同模式：项目全量连接本地过滤（批次 C 5.2
+    // 先例零后端改动）。CONN_004 保护语义下删除被依赖 VPN 被拒绝而非静默解除（SetNull 仅
+    // DB 兜底，正常路径不可达）→ 文案预告「需先解除依赖」而非「将解除 N 条」；N=0 不显示
+    const vpnDependentCount = activeProjectId
+      ? projectConnections.filter(c => c.requiredVpnId === id).length
+      : 0;
     confirm({
       title: '删除确认',
-      message: `确定要删除此连接资源吗？此操作不可恢复。${credentialCount > 0 ? `将同时删除 ${credentialCount} 条附加凭据。` : ''}`,
+      message: `确定要删除此连接资源吗？此操作不可恢复。${
+        credentialCount > 0 ? `将同时删除 ${credentialCount} 条附加凭据。` : ''
+      }${vpnDependentCount > 0 ? `该 VPN 已被 ${vpnDependentCount} 条连接设为前置通道，需先解除这些依赖后才能删除。` : ''}`,
       variant: 'danger',
       confirmText: '删除',
       onConfirm: async () => {

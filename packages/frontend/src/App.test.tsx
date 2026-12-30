@@ -268,6 +268,22 @@ describe('连接卡片区接线（T5）', () => {
     expect(screen.getByText('确定要删除此连接资源吗？此操作不可恢复。将同时删除 2 条附加凭据。')).toBeInTheDocument();
   });
 
+  // #97 剩余半截：VPN 依赖计数。CONN_004 保护语义（删除被依赖 VPN 被拒绝而非静默解除，
+  // SetNull 仅 DB 兜底正常路径不可达）→ 文案预告「需先解除依赖」而非「将解除」
+  it('#97 删除被依赖的 VPN：确认框预告依赖连接计数（CONN_004 保护语义）', async () => {
+    state.projects = [{ id: 'p1', name: '默认项目', icon: 'folder', status: 'active', createdBy: user, updatedBy: user, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }];
+    state.connections = [hostConn, vpnConn];
+    state.allConnections = [hostConn, vpnConn];
+    const events = userEvent.setup();
+    renderApp();
+
+    await events.click(screen.getByText('默认项目'));
+    // VPN 卡片渲染在 host 卡片之前（App 卡片分节：vpns section 在前）→ 第一张 = vpn-1
+    await events.click(screen.getAllByRole('button', { name: '更多操作' })[0]!);
+    await events.click(screen.getByText('删除'));
+    expect(screen.getByText(/该 VPN 已被 1 条连接设为前置通道，需先解除这些依赖后才能删除/)).toBeInTheDocument();
+  });
+
   it('克隆连接（#43）：菜单 → 克隆连接 → mutateAsync(id) → 编辑弹窗载入克隆件 detail', async () => {
     state.connections = [hostConn];
     state.allConnections = [hostConn];
