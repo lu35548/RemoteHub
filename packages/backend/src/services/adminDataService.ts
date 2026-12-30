@@ -226,11 +226,19 @@ export async function importData(payload: unknown): Promise<ImportResult> {
   // 与 assertImportable 的硬校验分层：超限是可恢复状态而非坏文件,不触发整体拒绝。
   const warnings: string[] = [];
   const maxMb = await getCredentialFileMaxMb();
+  const maxBytes = maxMb * 1024 * 1024;
+  // #98:blob 字段解码后是 v1 密文串字节('v1'2B+分隔 2B+iv_b64 24B+tag_b64 24B,固定开销 53B;
+  // ct_b64 = 4×ceil(明文/3)),明文上限须按密文形态换算成解码字节上界——直接拿解码字节比上限
+  // 会把明文 >0.75×上限的诚实导出文件误伤
+  const cipherBound = 53 + 4 * Math.ceil(maxBytes / 3);
   const importedCredentials: Array<Record<string, unknown>> = (data.credentials ?? []).map((c) => {
     const label = String(c.label ?? c.id);
     const files = ((c.files ?? []) as Array<Record<string, unknown>>).filter((f) => {
-      if (Number(f.size) > maxMb * 1024 * 1024) {
-        warnings.push(`凭据「${label}」的文件 ${String(f.filename)} (${(Number(f.size) / 1024 / 1024).toFixed(1)} MB) 超过本实例上限 ${maxMb}MB，已拒收`);
+      // #98:f.size 自报可伪造,补核 blob 解码字节折算的明文上界(byteLength(_, 'base64') 即解码长度,零分配)
+      const actualBytes = Buffer.byteLength(String(f.blob), 'base64');
+      if (Number(f.size) > maxBytes || actualBytes > cipherBound) {
+        const shown = Math.max(Number(f.size), Math.floor(((actualBytes - 53) * 3) / 4));
+        warnings.push(`凭据「${label}」的文件 ${String(f.filename)} (${(shown / 1024 / 1024).toFixed(1)} MB) 超过本实例上限 ${maxMb}MB，已拒收`);
         return false;
       }
       return true;

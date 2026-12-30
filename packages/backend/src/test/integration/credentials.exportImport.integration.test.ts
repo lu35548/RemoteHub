@@ -321,3 +321,63 @@ describe('导入校验：credentials 形状与引用完整性（VAL_001 快速�
     expect(await b.prisma.credential.count({ where: { id: 'bad-cred-1' } })).toBe(0);
   }, 60_000);
 });
+
+// ─── #98：导入端按实际解码字节数执行单文件上限（绕过负例）───
+
+describe('#98 绕过负例：f.size 自报小值携大 blob', () => {
+  it('size 报 1000 但 blob 实际解码超上限 → 该文件拒收 + warnings 恰一条 + 无 DB 行 + 同批诚实文件入库可下载', async () => {
+    const { encryptBuffer } = await import('../../utils/encryption.js');
+
+    // 谎报文件：1.5MB 真字节加密 → blob 解码后 ≈2.1MB（> 1MB 上限），f.size 却报 1000
+    const liePlain = Buffer.alloc(1536 * 1024, 0x3c);
+    const lieBlob = encryptBuffer(liePlain).toString('base64');
+    expect(Buffer.from(lieBlob, 'base64').length).toBeGreaterThan(LIMIT_MB * 1024 * 1024);
+
+    // 诚实文件：64KB 真字节（blob 解码后远小于上限，f.size 与实际一致）
+    const honestBytes = Buffer.alloc(64 * 1024, 0x5a);
+    const honestBlob = encryptBuffer(honestBytes).toString('base64');
+
+    // 手工构造导出文件形状：fresh export 保 users/projects/conns/members 引用完整性，仅换 credentials
+    const exported = (await apiExport(adminToken)).body.data as Record<string, unknown>;
+    const payload = { ...exported, credentials: [{
+      id: 'bypass-cred-98', label: '旁路凭据', type: 'SECURE_NOTE',
+      projectId, connectionId: null,
+      payload: 'v1:AA:BB:CC', createdBy: adminId, updatedBy: adminId,
+      notes: null, username: null, encryptedPass: null, totpSecret: null, downloadUrl: null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      files: [
+        { filename: 'honest.zip', size: honestBytes.length, blob: honestBlob },
+        { filename: 'lie.zip', size: 1000, blob: lieBlob },
+      ],
+    }] };
+
+    const res = await apiImport(adminToken, payload);
+    expect(res.status).toBe(200);
+    const result = res.body.data as { credentials: number; warnings: string[] };
+    expect(result.credentials).toBe(1);
+    // 谎报文件拒收警告：恰一条，含凭据 label、文件名、上限值（文案口径同超限正例）
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain('旁路凭据');
+    expect(result.warnings[0]).toContain('lie.zip');
+    expect(result.warnings[0]).toContain(`上限 ${LIMIT_MB}MB`);
+
+    // 谎报文件无 DB 行；诚实文件入库
+    expect(await b.prisma.credentialFile.count({ where: { credentialId: 'bypass-cred-98', filename: 'lie.zip' } })).toBe(0);
+    const honestRow = await b.prisma.credentialFile.findFirst({ where: { credentialId: 'bypass-cred-98', filename: 'honest.zip' } });
+    expect(honestRow).not.toBeNull();
+
+    // 同批诚实文件可下载且字节级一致（成员兜底 upsert 同既有用例口径）
+    const editor = await b.prisma.user.findFirst({ where: { username: { startsWith: 'credexp' } } });
+    await b.prisma.projectMember.upsert({
+      where: { projectId_userId: { projectId, userId: editor!.id } },
+      create: { projectId, userId: editor!.id, role: 'editor' },
+      update: { role: 'editor' },
+    });
+    const dl = await request(b.app)
+      .get(`/api/v1/projects/${projectId}/credentials/bypass-cred-98/files/${honestRow!.id}`)
+      .set('Authorization', `Bearer ${editorToken}`);
+    expect(dl.status).toBe(200);
+    expect(dl.body).toBeInstanceOf(Buffer);
+    expect((dl.body as Buffer).equals(honestBytes)).toBe(true);
+  }, 120_000);
+});

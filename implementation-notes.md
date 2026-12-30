@@ -56,6 +56,26 @@
 
 ---
 
+## [2026-12-30] #98 导入端单文件上限按实际解码字节执行（绕过堵截）
+
+**Design decisions**
+- 决策：上限比对不拿裸解码字节，用「密文→明文换算上界」`53 + 4×ceil(maxBytes/3)`。理由：导出文件 blob 字段解码后是 v1 密文串字节（=53B 固定开销 + 4×ceil(明文/3)），裸比对会把明文 >0.75×上限的 ciphertext 膨胀区诚实文件误伤——首版裸比对落地即被既有用例 oversize.zip '2.0 MB' 断言抓出（显示膨胀 2.7 MB）并复盘出误伤区间。备选：逐文件解密量真明文（准确但坏密文 → 抛错 500 硬失败，破坏软拒收设计，否）。
+- 决策：`Buffer.byteLength(s, 'base64')` 即解码后长度（零分配，与 `Buffer.from(s,'base64').length` 等值，1MB 随机样本实证）。警示：它不是「编码后长度」——Node 对 base64 的 byteLength 语义与 utf8 直觉相反，用前实测。
+- 决策：warnings 大小展示 `max(f.size, 折算明文)`：诚实超限文件显示口径与修复前一致（既有 '2.0 MB' 断言保持绿），谎报文件显示折算真身（1.5 MB）。
+
+**Deviations**
+- lead 修法单 `Buffer.byteLength(f.contentBase64, 'base64') > maxBytes` 裸比对按原样落地后测试暴露密文膨胀误伤，修正为换算上界比对。方向不变（谎报大 blob 拒收），语义修正（诚实近上限文件不误杀）。字段名实际是 `f.blob`（contentBase64 是上传路径字段，票面笔误）。
+
+**Tradeoffs**
+- 边界 slop ≤2 字节（ceil 分桶，1048576 mod 3 = 1）：明文 ∈ (maxBytes, maxBytes+2] 可能漏放，MB 级上限下不可利用。
+- 53B 开销常量耦合 encryption.ts 的 v1 形态（aes-256-gcm，iv 16B→24 b64 chars + tag 16B→24 chars）；crypto 参数若变，诚实文件导入用例红（天然哨兵）。
+- 敌意非 v1 形态 blob：解码字节超上界照样拒收（原始字节直接撞界）；不超则放行（f.size 唯一防线不变，下载解密失败为既有行为，不扩散）。
+
+**Open questions**
+- 无
+
+**验证**：目标文件 9/9 绿（新绕过负例红→绿 + 既有 8 用例零扰动）；后端全量 922 passed/5 skipped，1 套件失败=sanitization.middleware beforeAll 120s 冷启动超时（资源型 flaky，单跑 5/5 绿定性，非本改动引入）；tsc/lint 双 EXIT=0。
+
 ## [2026-12-30] #95 连接底表 >100 条截断修复（批次三）
 
 **Design decisions**：
