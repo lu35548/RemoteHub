@@ -67,6 +67,7 @@
 **Deviations**：
 - 后端 deleteConnection 返回形状未加 vpnDependentCount（lead 指令字面要求）——理由见 #97 语义定案；报告已向 lead 明示。
 - #90 既有跨项目关联呈现口径 = 保留显示 + 禁选 option（lead 钦定）✓ 已按钦定落 + 票面评论说明。
+- **审查 F1（lead 复审抓出，commit 7ed8b66 补完）**：#96 我加的 Escape 分支注释「焦点在确认框子树不冒泡」前提从未成立——ConfirmModal 非 portal、无 autoFocus，焦点留底层按钮，Esc 冒泡误关底层 Modal 致孤儿确认框（凭据揭示流最糟：孤儿 confirm 点确认 → API+审计已落、明文 setState 到已关 Modal）。教训：**给共享组件加键盘行为时，先核每个使用方叠加层的焦点归属**，注释里的行为前提要用测试锚定而非脑补。修法=取消按钮 autoFocus + ConfirmModal dialog onKeyDown Esc→onClose。
 
 **Tradeoffs**：
 - #90 后端零改动：connections 全局底表已在内存，过滤纯前端——备选「listConnections 加 VPN 过滤参数」属后端改 DTO+路由，收益零（数据已在内存），弃。

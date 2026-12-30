@@ -216,9 +216,14 @@ const ToastItem: React.FC<{ toast: ToastMessage; onDismiss: (id: string) => void
 
 // --- Confirm Dialog Component ---
 const ConfirmModal: React.FC<{ options: ConfirmOptions; onClose: () => void }> = ({ options, onClose }) => {
+  // 审查 F1（#96 补完）：Esc 关确认框（焦点真在框内的老毛病一并修）；取消按钮 autoFocus
+  // 使 confirm() 打开即焦点入框——此前焦点留底层按钮，Esc 冒泡误关底层 Modal 致孤儿确认框
+  const handleConfirmKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') onClose();
+  };
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-300 ease-out-expo">
-      <div role="dialog" aria-modal="true" className="bg-slate-900 border border-white/10 rounded-2xl shadow-2xl w-full max-w-sm p-6 animate-in zoom-in-95 duration-300 ease-out-back ring-1 ring-white/5">
+      <div role="dialog" aria-modal="true" onKeyDown={handleConfirmKeyDown} className="bg-slate-900 border border-white/10 rounded-2xl shadow-2xl w-full max-w-sm p-6 animate-in zoom-in-95 duration-300 ease-out-back ring-1 ring-white/5">
         <div className="flex items-start gap-4 mb-4">
           <div className={`p-3 rounded-xl ${options.variant === 'danger' ? 'bg-rose-500/10 text-rose-500' : 'bg-blue-500/10 text-blue-500'}`}>
              {options.variant === 'danger' ? <AlertTriangle size={24} /> : <Info size={24} />}
@@ -229,7 +234,7 @@ const ConfirmModal: React.FC<{ options: ConfirmOptions; onClose: () => void }> =
           </div>
         </div>
         <div className="flex justify-end gap-3 mt-6">
-          <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors">
+          <button autoFocus onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors">
             {options.cancelText || '取消'}
           </button>
           <button 
