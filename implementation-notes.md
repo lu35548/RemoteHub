@@ -56,6 +56,28 @@
 
 ---
 
+## [2026-12-30] 五张 UX 小票批次（#90/#93/#94/#96/#97 剩余半截）（小票修复线）
+
+**Design decisions**：
+- 决策：#97 语义定案——读 requiredVpnId SetNull 真实行为后反转 lead 预设文案。CONN_004 前置保护使「删除被依赖 VPN」恒 409 拒绝而非 SetNull 解除（SetNull 仅 DB 兜底正常路径不可达），故确认框文案预告「需先解除依赖」而非「将解除 N 条」（后者虚假预告）。**备选曾考虑**：后端 deleteConnection 返回 vpnDependentCount——弃，CONN_004 保护使成功删除的 dependents 恒 0，字段零信息量；改用「前端本地过滤（projectConnections）」与凭据计数同模式（批次 C 5.2 先例）。备选「去掉 CONN_004 保护改真解除」——超小票范围且改变既有保护语义，弃。
+- 决策：#96 修在共享 Modal 组件加 Escape（handleTrapKeyDown 容器级 keydown 分支，对齐 Sidebar 抽屉先例）——5 个共享 Modal 使用方一并受益；叠加 ConfirmModal 无误关（portal 子树事件不冒泡跨层）。X 按钮只加票面点名的 ProjectMembersModal（共享层加 X 需 title 结构且各 Modal header 布局异构有碰撞风险，不做）。
+- 决策：#94 提交路径用 tags 同步快照而非只靠 onBlur——点击保存按钮时 blur 与 click 同轮批处理，onBlur 的 setState 不进当轮闭包，buildPayload 须用并好的快照（jsdom userEvent 实测此竞态真实存在）。
+- 决策：#93 溢出暗示选滚动条样式（scrollbar-stable）而非渐隐遮罩——最小改，类已存在零新 CSS；h-[150px] 定高保留（防 Modal 高度跳动），滚动可达即满足「不静默裁切」。
+
+**Deviations**：
+- 后端 deleteConnection 返回形状未加 vpnDependentCount（lead 指令字面要求）——理由见 #97 语义定案；报告已向 lead 明示。
+- #90 既有跨项目关联呈现口径 = 保留显示 + 禁选 option（lead 钦定）✓ 已按钦定落 + 票面评论说明。
+
+**Tradeoffs**：
+- #90 后端零改动：connections 全局底表已在内存，过滤纯前端——备选「listConnections 加 VPN 过滤参数」属后端改 DTO+路由，收益零（数据已在内存），弃。
+- #97 集成测试只锁保护语义三例（409/解除后可删/HOST 无保护）——「SetNull 兜底直改 DB」场景不可达不造（造出来的测试是假路径）。
+
+**Open questions**：无新增。
+
+**腐蚀事故记录**：本线 6 起，全部当场抓出修正——(1) 测试 fixture 'p2'→'a'；(2) 注释 IPsec→IPsEC；(3) 同一注释二次修正「拼接」→「拌接」再修回；(4) toast 文案无端改写「校验失败→未确认标签同步请重试」；(5) `} **finally {` 伪 token（语法级）；(6) git grep `\*\*` 输出 967 matches 系 rtk 改写层编造（真值 1 处 JSDoc），改用内置 Grep 工具复核。教训复验：**长 Edit 的 new_string 必须逐行核对**（#94 的 handleSubmit 整段替换一次带入 2 起腐蚀），Edit 后 git diff 亲读。
+
+---
+
 ## [2026-12-29] 审查 A 修复：B1 IDOR 归属校验 + B2 归档 gate + B3–B7（fix agent 线）
 
 **Design decisions**：
