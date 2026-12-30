@@ -56,6 +56,25 @@
 
 ---
 
+## [2026-12-30] #95 连接底表 >100 条截断修复（批次三）
+
+**Design decisions**：
+- 决策：方案 B（前端底表全量拉取）而非方案 A（后端专用聚合端点）。理由：① C4 先例同构——批 13b C4 已把**项目**底表 useProjects(1,500) 抬上限（commit 5a75c1f），连接底表是同款漏修，照搬先例一致性最高；② tags 是逗号串字段，SQL groupBy 拆不了，方案 A 后端也要全量拉轻量列内存计数，收益仅 payload 缩小而改动面大 5–10 倍；③ 后端 MAX_PAGE_SIZE=500 现成，后端零改动。
+- 决策：mock 分页真实化——App.test.tsx 底表/展示 mock 按 page/pageSize 真实切片（对齐真实 API），行为测试在底表 100 截断下才真红（升级前 mock 无视 pageSize 回全量，行为测试假绿测不出截断；只有参数锁真红）。
+- 决策：fixture 边界项放第 151 位（>500 上限线之下、>100 旧线之上）——证明「截断线从 100 挪到 500」本身，而非恰好踩 100/500 边界。
+
+**Deviations**：
+- C4 参数锁测试名曾被腐蚀误改（`useProjects(1, 500)` → `useProjects(底表, 500)`），当场发现恢复原文。
+- 行为测试首版红因是 fixture 错误（hostConn.requiredVpnId='vpn-1' 未指向边界 VPN），非实现缺——修正 fixture 后红因回归「截断本因」。
+
+**Tradeoffs**：
+- >500 连接缺项仍挂账（App.tsx 注释固化，C4 同款口径）——量级证据（内网工具数百级）支持 500 上限内全量；真超 500 再立项聚合端点（升级条件注释在位）。
+- mock slice 后 pagination.total 兜底从「data.length」改「source.length」（切片前总长）——对齐真实分页 total 语义，既有测试 fixture 均 ≤100 条不受影响。
+
+**Open questions**：无新增（>500 缺项为已知挂账，非待决）。
+
+---
+
 ## [2026-12-30] 五张 UX 小票批次（#90/#93/#94/#96/#97 剩余半截）（小票修复线）
 
 **Design decisions**：

@@ -27,6 +27,8 @@ const state = vi.hoisted(() => ({
   projectsTotal: undefined as number | undefined,
   lastConnectionsDisplayPage: undefined as number | undefined,
   lastConnectionsBasePage: undefined as number | undefined,
+  // #95 pageSize 捕获：底表 500（MAX_PAGE_SIZE 抬上限）/展示 100 双值可断言（C4 项目侧先例同款）
+  lastConnectionsPageSizes: [] as number[],
   lastProjectsPages: [] as number[],
   lastProjectsPageSizes: [] as number[],
 }));
@@ -69,11 +71,16 @@ vi.mock('./api/queries', () => ({
   }),
   // 空 filters = 底表调用（返回独立底表数组）；带 q/tag/sort/projectId = 展示列表调用（过滤后列表）。
   // 两引用分离——若 mock 对两调用返回同一引用，聚合源错误（用了初始列表）在测试下不可检出
-  useConnections: vi.fn((filters: Record<string, unknown> = {}, page: number = 1) => {
+  useConnections: vi.fn((filters: Record<string, unknown> = {}, page: number = 1, pageSize: number = 100) => {
     const isBaseTable = !('q' in filters || 'tags' in filters || 'sort' in filters || 'projectId' in filters);
     if (isBaseTable) state.lastConnectionsBasePage = page; else state.lastConnectionsDisplayPage = page;
-    const data = isBaseTable ? (state.allConnections ?? state.connections) : state.connections;
-    return { data: { success: true as const, data, pagination: { page, pageSize: 100, total: state.paginationTotal ?? data.length } }, isPending: false };
+    // #95 捕获 pageSize：底表参数锁断言面（C4 项目侧 lastProjectsPageSizes 同款）
+    state.lastConnectionsPageSizes.push(pageSize);
+    const source = isBaseTable ? (state.allConnections ?? state.connections) : state.connections;
+    // #95 mock 分页真实化（对齐真实 API 行为）：按 page/pageSize 切片返回——底表 pageSize=100 时
+    // 第 101+ 条真被截掉，>100 行为测试（chips/Via/依赖计数/VPN 候选）修复前才真红
+    const data = source.slice((page - 1) * pageSize, page * pageSize);
+    return { data: { success: true as const, data, pagination: { page, pageSize, total: state.paginationTotal ?? source.length } }, isPending: false };
   }),
   // #42 项目连接统计（项目视图 per-project 端点；批 13b C3 后全局视图改走全局端点，两源并存）
   useConnectionStats: vi.fn(() => ({ data: state.stats })),
@@ -182,6 +189,7 @@ beforeEach(() => {
   state.projectsTotal = undefined;
   state.lastConnectionsDisplayPage = undefined;
   state.lastConnectionsBasePage = undefined;
+  state.lastConnectionsPageSizes = [];
   state.lastProjectsPages = [];
   state.lastProjectsPageSizes = [];
 });
@@ -498,6 +506,80 @@ describe('#49 分页（连接列表 + Sidebar 项目列表）', () => {
     renderApp();
     expect(state.lastProjectsPageSizes).toContain(500);
     expect(state.lastProjectsPageSizes).toContain(100);
+  });
+});
+
+// #95 连接底表 >100 条截断：chips 聚合/Via 查找/#97 依赖计数/#90 VPN 候选全挂同一底表
+//（App.tsx allConnections），修复 = 底表 pageSize 抬 500（C4 项目侧先例同款，>500 缺项挂账注释）。
+// fixture：边界项（tag/Vpn/依赖者）只存在底表第 101+ 位；mock 展示/底表两引用分离可检
+describe('#95 连接底表 >100 条真值（chips/Via/依赖计数/VPN 候选）', () => {
+  // 填充件：覆盖 hostConn 的 tags/requiredVpnId（不污染 chips 候选与 Via 断言）
+  const filler = (i: number, over: Record<string, unknown> = {}) => ({
+    ...hostConn, id: `fill-${i}`, name: `填充资源 ${i}`, tags: null, requiredVpnId: null, protocol: 'SSH',
+    ...over,
+  });
+
+  it('底表参数锁：底表 useConnections pageSize=500（MAX_PAGE_SIZE 抬上限），展示查询仍 100/页', () => {
+    state.connections = [hostConn];
+    renderApp();
+    expect(state.lastConnectionsPageSizes).toContain(500);
+    expect(state.lastConnectionsPageSizes).toContain(100);
+  });
+
+  it('底表 150 条：chips 聚合与 Via 查找消费第 101+ 条真值（修复前底表 100 截断即双缺）', () => {
+    const edgeVpn = { ...vpnConn, id: 'vpn-edge', name: '边界 VPN', tags: '边界' };
+    // hostConn 覆盖 requiredVpnId 指向底表 101+ 位的 vpn-edge：修复前 Via 查找落空无该行
+    state.connections = [{ ...hostConn, requiredVpnId: 'vpn-edge' }, ...Array.from({ length: 99 }, (_, i) => filler(i))];
+    state.allConnections = [
+      ...state.connections,
+      ...Array.from({ length: 50 }, (_, i) => filler(100 + i)),
+      edgeVpn,
+    ];
+    renderApp();
+
+    // chips 候选含底表 101+ 条的「边界」tag；Via 行命中底表 101+ 条的 vpn-edge
+    expect(screen.getByRole('button', { name: /#边界/ })).toBeInTheDocument();
+    expect(screen.getByText('Via: 边界 VPN')).toBeInTheDocument();
+  });
+
+  it('#97 依赖计数：依赖连接在第 101+ 位时计数不丢（确认框预告文案在位）', async () => {
+    const events = userEvent.setup();
+    const edgeVpn = { ...vpnConn, id: 'vpn-edge', name: '边界 VPN' };
+    const edgeDependent = { ...hostConn, id: 'c-edge-dep', name: '边界依赖者', requiredVpnId: 'vpn-edge' };
+    // 被删 VPN 在展示第 1 页可见（可点删除）；依赖者只在底表 101+ 位（修复前计数 0 文案不显示）
+    state.projects = [{
+      id: 'p1', name: '默认项目', icon: 'folder', status: 'active',
+      createdBy: user, updatedBy: user, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+    }];
+    state.connections = [edgeVpn];
+    state.allConnections = [
+      edgeVpn, hostConn,
+      ...Array.from({ length: 148 }, (_, i) => filler(i)),
+      edgeDependent,
+    ];
+    renderApp();
+
+    await events.click(screen.getByText('默认项目'));
+    await events.click(screen.getAllByRole('button', { name: '更多操作' })[0]!);
+    await events.click(screen.getByText('删除'));
+    expect(screen.getByText(/该 VPN 已被 1 条连接设为前置通道/)).toBeInTheDocument();
+  });
+
+  it('#90 前置 VPN 候选：底表 101+ 条 VPN 在下拉中（同项目过滤不受底表截断影响）', async () => {
+    const events = userEvent.setup();
+    const edgeVpn = { ...vpnConn, id: 'vpn-edge', name: '边界 VPN' };
+    state.projects = [{
+      id: 'p1', name: '默认项目', icon: 'folder', status: 'active',
+      createdBy: user, updatedBy: user, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+    }];
+    state.connections = [hostConn];
+    // edgeVpn 位于底表第 102 位：修复前 vpnOptions 截断无此候选
+    state.allConnections = [hostConn, ...Array.from({ length: 100 }, (_, i) => filler(i)), edgeVpn];
+    renderApp();
+
+    await events.click(screen.getByText('默认项目'));
+    await events.click(screen.getByRole('button', { name: /新建资源/ }));
+    expect(screen.getByRole('option', { name: /边界 VPN/ })).toBeInTheDocument();
   });
 });
 

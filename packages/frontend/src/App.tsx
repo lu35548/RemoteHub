@@ -167,8 +167,9 @@ const AppContent: React.FC<{ currentUser: UserPublic }> = ({ currentUser }) => {
   if (connPage > connTotalPages) setConnPage(connTotalPages);
 
   // #42 全量底表（无过滤）：ConnectionModal 依赖下拉 + Via 依赖查找 + 全局视图 chips 聚合源。
-  // 与展示列表在「全局无过滤」时 queryKey 相同 → react-query 自动去重为单请求
-  const { data: allConnectionsPage } = useConnections({});
+  // 底表 pageSize 500（#95：C4 项目侧先例同款，MAX_PAGE_SIZE 抬上限，>500 缺项仍挂账）——
+  // 与展示列表（100/页）pageSize 不同 → page=1 不再同 key 去重，代价一次并发 GET（可接受）
+  const { data: allConnectionsPage } = useConnections({}, 1, 500);
   const allConnections = useMemo(() => allConnectionsPage?.data ?? [], [allConnectionsPage]);
 
   // ── 凭据保管库（add-credential-vault 批次 B）──
