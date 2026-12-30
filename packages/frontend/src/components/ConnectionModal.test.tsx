@@ -467,8 +467,7 @@ describe('ConnectionModal 编辑换项目 + 密码清空（#44）', () => {
     expect((onSave.mock.calls[0]?.[0] as Record<string, unknown>).requiredVpnId).toBe('vpn-1');
   });
 
-  it('#90 既有跨项目关联保留显示+禁选：历史脏数据下拉不悬挂', async () => {
-    const events = userEvent.setup();
+  it('#90 既有跨项目关联保留显示+禁选：历史脏数据下拉不悬挂', () => {
     const vpnP2 = vpnItem({ id: 'vpn-x', name: '他项目 VPN', projectId: 'p2', project: { id: 'p2', name: '目标项目' } });
     renderModal({ projects: projects2, connections: [vpnP2], editingConnection: detail({ requiredVpnId: 'vpn-x' }) });
 
