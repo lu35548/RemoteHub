@@ -110,3 +110,17 @@ describe('Modal focus trap（#55,批 10 M3 挂账落地）', () => {
     expect(last).toHaveFocus();
   });
 });
+
+// ── #96 Escape 关闭：焦点在对话框内按 Esc 触发 onClose（对齐 Sidebar 抽屉 Escape 先例）──
+describe('Modal Escape 关闭（#96）', () => {
+  it('焦点在对话框内按 Escape → 关闭', async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: '打开弹窗' }));
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => expect(dialog).toHaveFocus());
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    // 关闭走 300ms 退出动画后才卸载，waitFor 等 DOM 消失
+    await waitFor(() => expect(screen.queryByText('弹窗标题')).not.toBeInTheDocument());
+  });
+});

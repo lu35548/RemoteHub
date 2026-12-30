@@ -242,4 +242,12 @@ describe('ProjectMembersModal（#40 members 管理 UI）', () => {
     renderModal();
     expect(screen.queryByText('暂无成员')).not.toBeInTheDocument();
   });
+
+  // #96 关闭路径补齐：头部 X 按钮（此前关闭路径单一，与项目其他 Modal 行为不一致）
+  it('#96 头部 X 按钮点击关闭（onClose 触发）', () => {
+    const onClose = vi.fn();
+    renderModal({ onClose });
+    fireEvent.click(screen.getByRole('button', { name: '关闭成员管理' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

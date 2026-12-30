@@ -57,6 +57,12 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, children, classNa
   // 可见性过滤三态判定（批 11/13b 实录）：jsdom offsetParent 恒 null、fixed 元素 offsetParent
   // 也恒 null → 纯 offsetParent 过滤必崩，须 getComputedStyle display 兜底。
   const handleTrapKeyDown = (e: React.KeyboardEvent) => {
+    // #96 Escape 关闭（对齐 Sidebar 抽屉容器级监听先例）：焦点在框内按 Esc 触发 onClose。
+    // 叠加 ConfirmModal 时焦点在确认框子树，事件不冒泡至此 portal 子树，不会误关底层。
+    if (e.key === 'Escape') {
+      onClose();
+      return;
+    }
     if (e.key !== 'Tab' || !dialogRef.current) return;
     const focusables = Array.from(
       dialogRef.current.querySelectorAll<HTMLElement>(
