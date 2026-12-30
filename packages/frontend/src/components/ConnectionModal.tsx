@@ -377,7 +377,7 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({
                   {mode === 'HOST' ? '连接协议' : 'VPN 类型'}
                 </label>
                 {mode === 'HOST' ? (
-                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 h-[150px] overflow-hidden content-start">
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 h-[150px] overflow-y-auto scrollbar-stable content-start">
                     {HOST_PROTOCOLS.map((p) => {
                       const isSelected = hostFormData.protocol === p.id;
                       return (
@@ -389,7 +389,7 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({
                     })}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 h-[150px] overflow-hidden content-start">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 h-[150px] overflow-y-auto scrollbar-stable content-start">
                     {VPN_TYPE_OPTIONS.map((t) => {
                       const isSelected = vpnFormData.vpnType === t.id;
                       return (

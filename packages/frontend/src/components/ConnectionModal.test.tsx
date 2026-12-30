@@ -387,4 +387,32 @@ describe('ConnectionModal 编辑换项目 + 密码清空（#44）', () => {
     await events.selectOptions(select, 'p1');
     expect(screen.queryByText(/所选 VPN 属于其他项目/)).not.toBeInTheDocument();
   });
+
+  // #93 协议/VPN 网格小屏裁切：容器须可滚动（overflow-y-auto）而非静默裁切（overflow-hidden），
+  // 且全部选项 DOM 可达（票面点名的被裁项 HTTP/VNC/IPsec 均断言在文档）
+  it('#93 协议网格不静默裁切：容器 overflow-y-auto，全部协议按钮 DOM 可达', () => {
+    renderModal({});
+    const grid = screen.getByRole('button', { name: 'HTTP' }).closest('div.grid');
+    expect(grid).not.toBeNull();
+    expect(grid!.className).toContain('overflow-y-auto');
+    expect(grid!.className).not.toContain('overflow-hidden');
+    // 协议按钮 accessible name = 中文名（HOST_PROTOCOLS[].name）；HTTP/HTTPS 精确串防正则歧义
+    for (const name of ['桌面远程', 'SSH 终端', 'ToDesk', '向日葵', 'TeamViewer', 'AnyDesk', 'RustDesk', 'HTTPS', 'HTTP', 'VNC']) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('#93 VPN 类型网格不静默裁切：容器 overflow-y-auto，全部类型按钮 DOM 可达', async () => {
+    const events = userEvent.setup();
+    renderModal({});
+    await events.click(screen.getByRole('button', { name: /VPN 节点 \/ 网关/ }));
+    const grid = screen.getByRole('button', { name: /SSL VPN（网页认证）/ }).closest('div.grid');
+    expect(grid).not.toBeNull();
+    expect(grid!.className).toContain('overflow-y-auto');
+    expect(grid!.className).not.toContain('overflow-hidden');
+    // 类型按钮 name 拼接 desc 文本 → 子串匹配；'IPsec / L2TP' 为票面点名被裁项
+    for (const name of ['其他客户端', '专有客户端', 'SSL VPN（网页认证）', 'OpenVPN', 'WireGuard', 'IPsec / L2TP']) {
+      expect(screen.getByRole('button', { name: new RegExp(name) })).toBeInTheDocument();
+    }
+  });
 });
