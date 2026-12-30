@@ -351,7 +351,10 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({
   const showPort = onHostTab && hostRegistry.fields.port !== 'none';
   const showUsername = mode === 'VPN' || hostRegistry.fields.username !== 'none';
   const isVpnWeb = mode === 'VPN' && currentData.vpnType === 'SSL_VPN';
-  const vpnOptions = connections.filter(c => c.protocol === 'VPN' && c.id !== editingConnection?.id);
+  // #90 VPN 候选按目标连接所在项目过滤（VAL_001 同项目约束的前端收敛）：connections 为全局
+  // 底表，按表单当前项目过滤（新建=当前选中项目、编辑=detail.projectId，表单内换项目实时随动）
+  const vpnOptions = connections.filter(c =>
+    c.protocol === 'VPN' && c.id !== editingConnection?.id && c.projectId === hostFormData.projectId);
   // #44 跨项目警示：选中的 VPN 与表单当前项目不同 → 保存将被后端拒绝（VAL_001「依赖的 VPN 连接不在同一项目」）
   const selectedVpn = connections.find(c => c.id === currentData.requiredVpnId);
   const vpnCrossProject = selectedVpn != null && selectedVpn.projectId !== currentData.projectId;
@@ -461,8 +464,12 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({
                   <label className="flex items-center gap-2 text-sm font-medium text-slate-300 mb-3"><Network size={16} className="text-indigo-400" /> 前置网络 / VPN 通道</label>
                   <div className="flex items-center gap-3">
                      <div className="flex-1 relative">
-                       <select name="requiredVpnId" value={hostFormData.requiredVpnId || ''} onChange={handleChange} disabled={isSaving} className="w-full bg-slate-950 border border-slate-700 rounded-lg pl-3 pr-10 py-2 text-sm text-white focus:ring-2 focus:ring-indigo-500 outline-none appearance-none disabled:opacity-50">
+                       <select name="requiredVpnId" aria-label="前置 VPN" value={hostFormData.requiredVpnId || ''} onChange={handleChange} disabled={isSaving} className="w-full bg-slate-950 border border-slate-700 rounded-lg pl-3 pr-10 py-2 text-sm text-white focus:ring-2 focus:ring-indigo-500 outline-none appearance-none disabled:opacity-50">
                           <option value="">无需 VPN (直连)</option>
+                          {/* #90 既有跨项目关联保留显示+禁选：历史脏数据 select 值不悬挂，保存仍被后端 VAL_001 拒（amber 警示行兜底） */}
+                          {vpnCrossProject && selectedVpn && (
+                            <option value={selectedVpn.id} disabled>{selectedVpn.name} ({selectedVpn.host}) · 其他项目</option>
+                          )}
                           {vpnOptions.length > 0 && <optgroup label="现有 VPN 节点">{vpnOptions.map(vpn => <option key={vpn.id} value={vpn.id}>{vpn.name} ({vpn.host})</option>)}</optgroup>}
                         </select>
                         <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"><Shield size={14} className="text-slate-500" /></div>
